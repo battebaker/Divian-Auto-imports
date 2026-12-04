@@ -1,0 +1,606 @@
+{
+  "entities": {
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Authorized export desk administrator account.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 180
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "createdAt"]
+    },
+    "Vehicle": {
+      "title": "Vehicle",
+      "description": "Japanese or imported vehicle listing ready for export.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "kind": {
+          "type": "string",
+          "enum": ["vehicle"]
+        },
+        "make": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "model": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "trim": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "year": {
+          "type": "integer"
+        },
+        "chassisCode": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 40
+        },
+        "mileageKm": {
+          "type": "integer"
+        },
+        "category": {
+          "type": "string",
+          "enum": ["4x4 & SUV", "Luxury & Executive", "Performance", "Commercial", "Kei & Compact"]
+        },
+        "portLocation": {
+          "type": "string",
+          "enum": ["Yokohama Yard", "Kobe Yard", "Nagoya Hub"]
+        },
+        "steering": {
+          "type": "string",
+          "enum": ["RHD", "LHD"]
+        },
+        "fobUsd": {
+          "type": "number"
+        },
+        "imageSrc": {
+          "type": "string",
+          "maxLength": 350000
+        },
+        "images": {
+          "type": "array"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "make",
+        "model",
+        "year",
+        "chassisCode",
+        "mileageKm",
+        "category",
+        "portLocation",
+        "steering",
+        "fobUsd",
+        "ownerId",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SparePart": {
+      "title": "SparePart",
+      "description": "Genuine OEM or JDM performance spare part SKU in Osaka or Yokohama.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "kind": {
+          "type": "string",
+          "enum": ["part"]
+        },
+        "brand": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "name": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "oemNumber": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 48
+        },
+        "crossRefNumbers": {
+          "type": "array"
+        },
+        "category": {
+          "type": "string",
+          "enum": ["Forced Induction", "Braking", "Drivetrain", "Engine Timing", "Cooling & Ignition"]
+        },
+        "condition": {
+          "type": "string",
+          "enum": ["OEM New", "JDM Aftermarket New", "Tested Low-Km Pull"]
+        },
+        "compatibleChassis": {
+          "type": "array"
+        },
+        "weightKg": {
+          "type": "number"
+        },
+        "hsCode": {
+          "type": "string",
+          "maxLength": 24
+        },
+        "warehouse": {
+          "type": "string",
+          "enum": ["Osaka Parts Hub", "Yokohama Export Depot"]
+        },
+        "stockQty": {
+          "type": "integer"
+        },
+        "unitPriceUsd": {
+          "type": "number"
+        },
+        "imageSrc": {
+          "type": "string",
+          "maxLength": 350000
+        },
+        "specs": {
+          "type": "string",
+          "maxLength": 600
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "brand",
+        "name",
+        "oemNumber",
+        "category",
+        "condition",
+        "weightKg",
+        "warehouse",
+        "stockQty",
+        "unitPriceUsd",
+        "specs",
+        "ownerId",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SourcingRequest": {
+      "title": "SourcingRequest",
+      "description": "Buyer custom vehicle or bulk spare parts auction sourcing brief.",
+      "type": "object",
+      "properties": {
+        "referenceId": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "requestType": {
+          "type": "string",
+          "enum": ["Used Vehicle", "Spare Parts Batch", "Half-Cut / Engine"]
+        },
+        "makeModelOrPart": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 160
+        },
+        "chassisOrOem": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "minGradeOrCondition": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "budgetUsd": {
+          "type": "number"
+        },
+        "portId": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 40
+        },
+        "buyerEmail": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 180
+        },
+        "status": {
+          "type": "string",
+          "enum": ["Submitted", "Shortlisting", "Completed", "Cancelled"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "referenceId",
+        "ownerId",
+        "requestType",
+        "makeModelOrPart",
+        "minGradeOrCondition",
+        "budgetUsd",
+        "portId",
+        "buyerEmail",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ExportOrder": {
+      "title": "ExportOrder",
+      "description": "Confirmed export bag proforma order containing consignee billing details.",
+      "type": "object",
+      "properties": {
+        "orderNumber": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "consigneeName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "consigneeEmail": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 180
+        },
+        "consigneePhone": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 40
+        },
+        "consigneeAddress": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 240
+        },
+        "portId": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 40
+        },
+        "portName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "shippingMethod": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "totalUsd": {
+          "type": "number"
+        },
+        "items": {
+          "type": "array"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["Confirmed", "Cleared", "Shipped", "Delivered", "Cancelled"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "orderNumber",
+        "ownerId",
+        "consigneeName",
+        "consigneeEmail",
+        "consigneePhone",
+        "consigneeAddress",
+        "portId",
+        "portName",
+        "shippingMethod",
+        "totalUsd",
+        "items",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Shipment": {
+      "title": "Shipment",
+      "description": "Non-PII shipment milestone tracker indexed by Order Number or Bill of Lading code.",
+      "type": "object",
+      "properties": {
+        "trackingCode": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "summaryLabel": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 160
+        },
+        "portOfLoading": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "destinationPort": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "shippingMethod": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "vesselName": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "billOfLading": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "Order Confirmed",
+            "JEVIC & Deregistration",
+            "Loaded on Vessel",
+            "In Transit",
+            "Arrived at Destination Port"
+          ]
+        },
+        "milestoneStep": {
+          "type": "integer"
+        },
+        "etaDate": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "trackingCode",
+        "ownerId",
+        "summaryLabel",
+        "portOfLoading",
+        "destinationPort",
+        "shippingMethod",
+        "status",
+        "milestoneStep",
+        "etaDate",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "VerifiableDocument": {
+      "title": "VerifiableDocument",
+      "description": "Non-PII verifiable proforma invoice or official payment receipt backed by SHA-256 checksum.",
+      "type": "object",
+      "properties": {
+        "docNumber": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "docType": {
+          "type": "string",
+          "enum": ["Proforma Invoice", "Official Payment Receipt"]
+        },
+        "orderNumber": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "consigneeInitials": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 32
+        },
+        "portName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "shippingMethod": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "itemCount": {
+          "type": "integer"
+        },
+        "itemSummary": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 160
+        },
+        "totalUsd": {
+          "type": "number"
+        },
+        "currency": {
+          "type": "string",
+          "enum": ["USD", "JPY", "GBP", "KES", "TZS", "AED", "AUD"]
+        },
+        "verificationHash": {
+          "type": "string",
+          "minLength": 32,
+          "maxLength": 128
+        },
+        "status": {
+          "type": "string",
+          "enum": ["Issued", "Paid & Settled", "Voided"]
+        },
+        "paymentMethod": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "paymentRef": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "issuedAt": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "docNumber",
+        "docType",
+        "orderNumber",
+        "ownerId",
+        "consigneeInitials",
+        "portName",
+        "shippingMethod",
+        "itemCount",
+        "itemSummary",
+        "totalUsd",
+        "currency",
+        "verificationHash",
+        "status",
+        "issuedAt",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/admins/{adminUid}": {
+      "schema": "AdminUser",
+      "description": "Authorized export desk administrators."
+    },
+    "/vehicles/{vehicleId}": {
+      "schema": "Vehicle",
+      "description": "Persisted vehicle inventory added or managed by administrators."
+    },
+    "/spareParts/{partId}": {
+      "schema": "SparePart",
+      "description": "Persisted OEM and JDM spare part SKUs managed by administrators."
+    },
+    "/sourcingRequests/{requestId}": {
+      "schema": "SourcingRequest",
+      "description": "Buyer-owned custom sourcing briefs containing buyer contact email."
+    },
+    "/exportOrders/{orderId}": {
+      "schema": "ExportOrder",
+      "description": "Buyer-owned Proforma orders containing consignee shipping PII."
+    },
+    "/shipments/{trackingCode}": {
+      "schema": "Shipment",
+      "description": "Non-PII export vessel milestones indexed by exact tracking or B/L number."
+    },
+    "/verifiableDocuments/{docNumber}": {
+      "schema": "VerifiableDocument",
+      "description": "Non-PII verifiable invoices and official payment receipts indexed by exact document number."
+    }
+  }
+}
+

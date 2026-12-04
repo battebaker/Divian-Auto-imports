@@ -1,0 +1,337 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core helper primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 2 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && (
+        request.auth.token.email == 'battebaker1@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    // Validation Blueprints
+    function isValidAdmin(data) {
+      return data.keys().hasAll(['uid', 'email', 'createdAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'createdAt']) &&
+        isValidId(data.uid) &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 180 &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidVehicle(data) {
+      return data.keys().hasAll([
+          'id', 'kind', 'make', 'model', 'trim', 'year', 'chassisCode', 'engineCode',
+          'displacementCc', 'mileageKm', 'transmission', 'drivetrain', 'fuel',
+          'engineSpecs', 'dimensions', 'steering', 'exteriorColor', 'category',
+          'portLocation', 'availability', 'fobUsd', 'depositUsd', 'blueprintVariant',
+          'inspection', 'ownerId', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'kind', 'make', 'model', 'trim', 'year', 'chassisCode', 'engineCode',
+          'displacementCc', 'mileageKm', 'transmission', 'drivetrain', 'fuel',
+          'engineSpecs', 'dimensions', 'steering', 'exteriorColor', 'category',
+          'portLocation', 'availability', 'fobUsd', 'depositUsd', 'imageSrc', 'images',
+          'cropScreenshot', 'blueprintVariant', 'inspection', 'ownerId', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        data.kind == 'vehicle' &&
+        data.make is string && data.make.size() >= 1 && data.make.size() <= 60 &&
+        data.model is string && data.model.size() >= 1 && data.model.size() <= 80 &&
+        data.trim is string && data.trim.size() <= 80 &&
+        data.year is int && data.year >= 1975 && data.year <= 2028 &&
+        data.chassisCode is string && data.chassisCode.size() >= 2 && data.chassisCode.size() <= 40 &&
+        data.engineCode is string && data.engineCode.size() >= 1 && data.engineCode.size() <= 40 &&
+        data.displacementCc is number && data.displacementCc >= 0 && data.displacementCc <= 10000 &&
+        data.mileageKm is int && data.mileageKm >= 0 && data.mileageKm <= 999999 &&
+        data.transmission is string && data.transmission.size() <= 60 &&
+        data.drivetrain is string && data.drivetrain.size() <= 60 &&
+        data.fuel is string && data.fuel.size() <= 40 &&
+        data.engineSpecs is map &&
+        data.dimensions is map &&
+        data.steering in ['RHD', 'LHD'] &&
+        data.exteriorColor is string && data.exteriorColor.size() <= 60 &&
+        data.category in ['4x4 & SUV', 'Luxury & Executive', 'Performance', 'Commercial', 'Kei & Compact'] &&
+        data.portLocation in ['Yokohama Yard', 'Kobe Yard', 'Nagoya Hub'] &&
+        data.availability in ['Ready for Export', 'Auction Clearing'] &&
+        data.fobUsd is number && data.fobUsd >= 500 && data.fobUsd <= 5000000 &&
+        data.depositUsd is number && data.depositUsd >= 100 && data.depositUsd <= 500000 &&
+        (!('imageSrc' in data) || (data.imageSrc is string && data.imageSrc.size() <= 350000)) &&
+        (!('images' in data) || (
+          data.images is list && data.images.size() <= 6 &&
+          (data.images.size() == 0 || (data.images[0] is string && data.images[0].size() <= 350000))
+        )) &&
+        (!('cropScreenshot' in data) || data.cropScreenshot is bool) &&
+        data.blueprintVariant is string && data.blueprintVariant.size() <= 40 &&
+        data.inspection is map &&
+        isValidId(data.ownerId) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidSparePart(data) {
+      return data.keys().hasAll([
+          'id', 'kind', 'brand', 'name', 'oemNumber', 'crossRefNumbers', 'category',
+          'condition', 'compatibleChassis', 'weightKg', 'hsCode', 'warehouse',
+          'stockQty', 'unitPriceUsd', 'blueprintVariant', 'specs',
+          'ownerId', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'kind', 'brand', 'name', 'oemNumber', 'crossRefNumbers', 'category',
+          'condition', 'compatibleChassis', 'weightKg', 'hsCode', 'warehouse',
+          'stockQty', 'unitPriceUsd', 'imageSrc', 'blueprintVariant', 'specs',
+          'ownerId', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        data.kind == 'part' &&
+        data.brand is string && data.brand.size() >= 1 && data.brand.size() <= 60 &&
+        data.name is string && data.name.size() >= 2 && data.name.size() <= 120 &&
+        data.oemNumber is string && data.oemNumber.size() >= 2 && data.oemNumber.size() <= 48 &&
+        data.crossRefNumbers is list && data.crossRefNumbers.size() <= 10 &&
+        (data.crossRefNumbers.size() == 0 || (data.crossRefNumbers[0] is string && data.crossRefNumbers[0].size() <= 48)) &&
+        data.category in ['Forced Induction', 'Braking', 'Drivetrain', 'Engine Timing', 'Cooling & Ignition'] &&
+        data.condition in ['OEM New', 'JDM Aftermarket New', 'Tested Low-Km Pull'] &&
+        data.compatibleChassis is list && data.compatibleChassis.size() >= 1 && data.compatibleChassis.size() <= 12 &&
+        data.compatibleChassis[0] is string && data.compatibleChassis[0].size() <= 60 &&
+        data.weightKg is number && data.weightKg > 0 && data.weightKg <= 2000 &&
+        data.hsCode is string && data.hsCode.size() >= 2 && data.hsCode.size() <= 24 &&
+        data.warehouse in ['Osaka Parts Hub', 'Yokohama Export Depot'] &&
+        data.stockQty is int && data.stockQty >= 0 && data.stockQty <= 100000 &&
+        data.unitPriceUsd is number && data.unitPriceUsd >= 1 && data.unitPriceUsd <= 500000 &&
+        (!('imageSrc' in data) || (data.imageSrc is string && data.imageSrc.size() <= 350000)) &&
+        data.blueprintVariant is string && data.blueprintVariant.size() <= 40 &&
+        data.specs is string && data.specs.size() >= 2 && data.specs.size() <= 600 &&
+        isValidId(data.ownerId) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidSourcingRequest(data) {
+      return data.keys().hasAll([
+          'referenceId', 'ownerId', 'requestType', 'makeModelOrPart', 'chassisOrOem',
+          'minGradeOrCondition', 'budgetUsd', 'portId', 'buyerEmail', 'status',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'referenceId', 'ownerId', 'requestType', 'makeModelOrPart', 'chassisOrOem',
+          'minGradeOrCondition', 'budgetUsd', 'portId', 'buyerEmail', 'status',
+          'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.referenceId) &&
+        isValidId(data.ownerId) &&
+        data.requestType in ['Used Vehicle', 'Spare Parts Batch', 'Half-Cut / Engine'] &&
+        data.makeModelOrPart is string && data.makeModelOrPart.size() >= 2 && data.makeModelOrPart.size() <= 160 &&
+        data.chassisOrOem is string && data.chassisOrOem.size() <= 80 &&
+        data.minGradeOrCondition is string && data.minGradeOrCondition.size() <= 80 &&
+        data.budgetUsd is number && data.budgetUsd >= 500 && data.budgetUsd <= 5000000 &&
+        data.portId is string && data.portId.size() >= 2 && data.portId.size() <= 40 &&
+        data.buyerEmail is string && data.buyerEmail.size() >= 3 && data.buyerEmail.size() <= 180 &&
+        data.status in ['Submitted', 'Shortlisting', 'Completed', 'Cancelled'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidExportOrder(data) {
+      return data.keys().hasAll([
+          'orderNumber', 'ownerId', 'consigneeName', 'consigneeEmail', 'consigneePhone',
+          'consigneeAddress', 'portId', 'portName', 'shippingMethod', 'totalUsd',
+          'items', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'orderNumber', 'ownerId', 'consigneeName', 'consigneeEmail', 'consigneePhone',
+          'consigneeAddress', 'portId', 'portName', 'shippingMethod', 'totalUsd',
+          'items', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.orderNumber) &&
+        isValidId(data.ownerId) &&
+        data.consigneeName is string && data.consigneeName.size() >= 2 && data.consigneeName.size() <= 120 &&
+        data.consigneeEmail is string && data.consigneeEmail.size() >= 3 && data.consigneeEmail.size() <= 180 &&
+        data.consigneePhone is string && data.consigneePhone.size() >= 4 && data.consigneePhone.size() <= 40 &&
+        data.consigneeAddress is string && data.consigneeAddress.size() >= 4 && data.consigneeAddress.size() <= 240 &&
+        data.portId is string && data.portId.size() >= 2 && data.portId.size() <= 40 &&
+        data.portName is string && data.portName.size() >= 2 && data.portName.size() <= 80 &&
+        data.shippingMethod is string && data.shippingMethod.size() >= 2 && data.shippingMethod.size() <= 80 &&
+        data.totalUsd is number && data.totalUsd >= 1 && data.totalUsd <= 10000000 &&
+        data.items is list && data.items.size() >= 1 && data.items.size() <= 20 &&
+        data.items[0] is map &&
+        data.status in ['Confirmed', 'Cleared', 'Shipped', 'Delivered', 'Cancelled'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidShipment(data) {
+      return data.keys().hasAll([
+          'trackingCode', 'ownerId', 'summaryLabel', 'portOfLoading', 'destinationPort',
+          'shippingMethod', 'status', 'milestoneStep', 'etaDate', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'trackingCode', 'ownerId', 'summaryLabel', 'portOfLoading', 'destinationPort',
+          'shippingMethod', 'vesselName', 'billOfLading', 'status', 'milestoneStep',
+          'etaDate', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.trackingCode) &&
+        isValidId(data.ownerId) &&
+        data.summaryLabel is string && data.summaryLabel.size() >= 2 && data.summaryLabel.size() <= 160 &&
+        data.portOfLoading is string && data.portOfLoading.size() >= 2 && data.portOfLoading.size() <= 80 &&
+        data.destinationPort is string && data.destinationPort.size() >= 2 && data.destinationPort.size() <= 80 &&
+        data.shippingMethod is string && data.shippingMethod.size() >= 2 && data.shippingMethod.size() <= 80 &&
+        (!('vesselName' in data) || (data.vesselName is string && data.vesselName.size() <= 80)) &&
+        (!('billOfLading' in data) || (data.billOfLading is string && data.billOfLading.size() <= 64)) &&
+        data.status in [
+          'Order Confirmed',
+          'JEVIC & Deregistration',
+          'Loaded on Vessel',
+          'In Transit',
+          'Arrived at Destination Port'
+        ] &&
+        data.milestoneStep is int && data.milestoneStep >= 1 && data.milestoneStep <= 5 &&
+        data.etaDate is string && data.etaDate.size() >= 2 && data.etaDate.size() <= 40 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidVerifiableDocument(data) {
+      return data.keys().hasAll([
+          'docNumber', 'docType', 'orderNumber', 'ownerId', 'consigneeInitials',
+          'portName', 'shippingMethod', 'itemCount', 'itemSummary', 'totalUsd',
+          'currency', 'verificationHash', 'status', 'issuedAt', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'docNumber', 'docType', 'orderNumber', 'ownerId', 'consigneeInitials',
+          'portName', 'shippingMethod', 'itemCount', 'itemSummary', 'totalUsd',
+          'currency', 'verificationHash', 'status', 'paymentMethod', 'paymentRef',
+          'issuedAt', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.docNumber) &&
+        data.docType in ['Proforma Invoice', 'Official Payment Receipt'] &&
+        isValidId(data.orderNumber) &&
+        isValidId(data.ownerId) &&
+        data.consigneeInitials is string && data.consigneeInitials.size() >= 2 && data.consigneeInitials.size() <= 32 &&
+        data.portName is string && data.portName.size() >= 2 && data.portName.size() <= 80 &&
+        data.shippingMethod is string && data.shippingMethod.size() >= 2 && data.shippingMethod.size() <= 80 &&
+        data.itemCount is int && data.itemCount >= 1 && data.itemCount <= 50 &&
+        data.itemSummary is string && data.itemSummary.size() >= 2 && data.itemSummary.size() <= 160 &&
+        data.totalUsd is number && data.totalUsd >= 1 && data.totalUsd <= 10000000 &&
+        data.currency in ['USD', 'JPY', 'GBP', 'KES', 'TZS', 'AED', 'AUD'] &&
+        data.verificationHash is string && data.verificationHash.size() >= 32 && data.verificationHash.size() <= 128 &&
+        data.status in ['Issued', 'Paid & Settled', 'Voided'] &&
+        (!('paymentMethod' in data) || (data.paymentMethod is string && data.paymentMethod.size() <= 64)) &&
+        (!('paymentRef' in data) || (data.paymentRef is string && data.paymentRef.size() <= 64)) &&
+        data.issuedAt is string && data.issuedAt.size() >= 4 && data.issuedAt.size() <= 40 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // Connection validation document
+    match /test/connection {
+      allow get: if true;
+      allow list, write: if false;
+    }
+
+    // Admins
+    match /admins/{adminUid} {
+      allow get: if isValidId(adminUid) && (isAdmin() || (isVerifiedUser() && request.auth.uid == adminUid));
+      allow list: if isAdmin();
+      allow create: if isAdmin() && isValidId(adminUid) && isValidAdmin(incoming()) && incoming().uid == adminUid && incoming().createdAt == request.time;
+      allow update: if isAdmin() && isValidId(adminUid) && isValidAdmin(incoming()) && incoming().uid == existing().uid && incoming().createdAt == existing().createdAt;
+      allow delete: if isAdmin() && isValidId(adminUid);
+    }
+
+    // Publicly browsable Export Vehicles (Admin-managed writes)
+    match /vehicles/{vehicleId} {
+      allow get: if isValidId(vehicleId);
+      allow list: if true;
+      allow create: if isAdmin() && isValidId(vehicleId) && isValidVehicle(incoming()) && incoming().id == vehicleId && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isAdmin() && isValidId(vehicleId) && isValidVehicle(incoming()) && incoming().id == existing().id && incoming().ownerId == existing().ownerId && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time;
+      allow delete: if isAdmin() && isValidId(vehicleId);
+    }
+
+    // Publicly browsable OEM Spare Parts (Admin-managed writes)
+    match /spareParts/{partId} {
+      allow get: if isValidId(partId);
+      allow list: if true;
+      allow create: if isAdmin() && isValidId(partId) && isValidSparePart(incoming()) && incoming().id == partId && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isAdmin() && isValidId(partId) && isValidSparePart(incoming()) && incoming().id == existing().id && incoming().ownerId == existing().ownerId && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time;
+      allow delete: if isAdmin() && isValidId(partId);
+    }
+
+    // Buyer Custom Sourcing Requests (Strict Owner / Admin PII boundary)
+    match /sourcingRequests/{requestId} {
+      allow get: if isValidId(requestId) && (isAdmin() || (isVerifiedUser() && existing().ownerId == request.auth.uid));
+      allow list: if isAdmin() || (isVerifiedUser() && resource.data.ownerId == request.auth.uid);
+      allow create: if isVerifiedUser() && isValidId(requestId) && isValidSourcingRequest(incoming()) && incoming().referenceId == requestId && incoming().ownerId == request.auth.uid && incoming().status == 'Submitted' && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser() && isValidId(requestId) && isValidSourcingRequest(incoming()) && (
+        isAdmin() ||
+        (
+          existing().ownerId == request.auth.uid &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().referenceId == existing().referenceId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          existing().status in ['Submitted', 'Shortlisting'] &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['makeModelOrPart', 'chassisOrOem', 'minGradeOrCondition', 'budgetUsd', 'portId', 'updatedAt'])
+        )
+      );
+      allow delete: if isAdmin() && isValidId(requestId);
+    }
+
+    // Export Orders & Consignee Billing PII (Strict Owner / Admin PII boundary)
+    match /exportOrders/{orderId} {
+      allow get: if isValidId(orderId) && (isAdmin() || (isVerifiedUser() && existing().ownerId == request.auth.uid));
+      allow list: if isAdmin() || (isVerifiedUser() && resource.data.ownerId == request.auth.uid);
+      allow create: if isVerifiedUser() && isValidId(orderId) && isValidExportOrder(incoming()) && incoming().orderNumber == orderId && incoming().ownerId == request.auth.uid && incoming().status == 'Confirmed' && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isAdmin() && isValidId(orderId) && isValidExportOrder(incoming()) && incoming().orderNumber == existing().orderNumber && incoming().ownerId == existing().ownerId && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time;
+      allow delete: if isAdmin() && isValidId(orderId);
+    }
+
+    // Non-PII Shipment Milestones (Exact Tracking Code `get` lookup; restricted `list`)
+    match /shipments/{trackingCode} {
+      allow get: if isValidId(trackingCode);
+      allow list: if isAdmin() || (isVerifiedUser() && resource.data.ownerId == request.auth.uid);
+      allow create: if isVerifiedUser() && isValidId(trackingCode) && isValidShipment(incoming()) && incoming().trackingCode == trackingCode && (
+        isAdmin() ||
+        (incoming().ownerId == request.auth.uid && incoming().status == 'Order Confirmed' && incoming().milestoneStep == 1)
+      ) && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isAdmin() && isValidId(trackingCode) && isValidShipment(incoming()) && incoming().trackingCode == existing().trackingCode && incoming().ownerId == existing().ownerId && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time;
+      allow delete: if isAdmin() && isValidId(trackingCode);
+    }
+
+    // Non-PII Verifiable Proforma Invoices & Official Payment Receipts (Exact docNumber `get` lookup; restricted `list`)
+    match /verifiableDocuments/{docNumber} {
+      allow get: if isValidId(docNumber);
+      allow list: if isAdmin() || (isVerifiedUser() && resource.data.ownerId == request.auth.uid);
+      allow create: if isVerifiedUser() && isValidId(docNumber) && isValidVerifiableDocument(incoming()) && incoming().docNumber == docNumber && (
+        isAdmin() ||
+        (incoming().ownerId == request.auth.uid && incoming().docType == 'Proforma Invoice' && incoming().status == 'Issued')
+      ) && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isAdmin() && isValidId(docNumber) && isValidVerifiableDocument(incoming()) && incoming().docNumber == existing().docNumber && incoming().ownerId == existing().ownerId && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time;
+      allow delete: if isAdmin() && isValidId(docNumber);
+    }
+  }
+}
+
