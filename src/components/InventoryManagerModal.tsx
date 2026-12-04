@@ -1,4 +1,4 @@
-import React, {useRef, useState} from 'react';
+import React, {useEffect, useRef, useState} from 'react';
 import {Check, Copy, ImagePlus, Trash2, Upload, X} from 'lucide-react';
 import {
   validateVehicleInput,
@@ -6,11 +6,14 @@ import {
   VehicleImageAsset,
 } from '../schemas/vehicleInventorySchema';
 import {BlueprintVariant, VehicleCategory, VehicleItem} from '../types/catalog';
+import {uploadAdminMediaFile} from '../utils/adminApi';
 import {compressImageFile} from '../utils/imageCompress';
 import {calculateVehicleCbm} from '../utils/shippingCalculator';
 
 interface InventoryManagerModalProps {
   isOpen: boolean;
+  isAdmin?: boolean;
+  editingVehicle?: VehicleItem | null;
   onClose: () => void;
   onAddVehicleToCatalog: (vehicle: VehicleItem) => void;
 }
@@ -25,6 +28,8 @@ const ANGLE_TAGS: VehicleImageAsset['angleTag'][] = [
 
 export const InventoryManagerModal: React.FC<InventoryManagerModalProps> = ({
   isOpen,
+  isAdmin = false,
+  editingVehicle = null,
   onClose,
   onAddVehicleToCatalog,
 }) => {
@@ -40,6 +45,8 @@ export const InventoryManagerModal: React.FC<InventoryManagerModalProps> = ({
   const [mileageKm, setMileageKm] = useState(64200);
   const [category, setCategory] = useState<VehicleCategory>('Performance');
   const [portLocation, setPortLocation] = useState<'Yokohama Yard' | 'Kobe Yard' | 'Nagoya Hub'>('Yokohama Yard');
+  const [steering, setSteering] = useState<'RHD' | 'LHD'>('RHD');
+  const [availability, setAvailability] = useState<'Ready for Export' | 'Auction Clearing'>('Ready for Export');
   const [fobUsd, setFobUsd] = useState(46500);
   const [exteriorColor, setExteriorColor] = useState('Super White II (040)');
 
@@ -73,6 +80,68 @@ export const InventoryManagerModal: React.FC<InventoryManagerModalProps> = ({
   const [validationErrors, setValidationErrors] = useState<string[]>([]);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
+  useEffect(() => {
+    if (!isOpen) return;
+    setValidationErrors([]);
+    setActiveTab('form');
+    if (editingVehicle) {
+      setMake(editingVehicle.make);
+      setModel(editingVehicle.model);
+      setTrim(editingVehicle.trim);
+      setYear(editingVehicle.year);
+      setChassisCode(editingVehicle.chassisCode);
+      setMileageKm(editingVehicle.mileageKm);
+      setCategory(editingVehicle.category);
+      setPortLocation(editingVehicle.portLocation);
+      setSteering(editingVehicle.steering);
+      setAvailability(editingVehicle.availability);
+      setFobUsd(editingVehicle.fobUsd);
+      setExteriorColor(editingVehicle.exteriorColor);
+      setOverallGrade(
+        (['5.0', '4.5', '4.0', '3.5', '3.0', 'R'].includes(editingVehicle.inspection.overallGrade)
+          ? editingVehicle.inspection.overallGrade
+          : '4.5') as '5.0' | '4.5' | '4.0' | '3.5' | '3.0' | 'R'
+      );
+      setExteriorGrade(editingVehicle.inspection.exteriorGrade);
+      setInteriorGrade(editingVehicle.inspection.interiorGrade);
+      setAuctionHouse(editingVehicle.inspection.auctionHouse);
+      setLotNumber(editingVehicle.inspection.lotNumber);
+      setOdometerVerified(editingVehicle.inspection.odometerVerified);
+      setEngineCode(editingVehicle.engineSpecs.engineCode);
+      setDisplacementCc(editingVehicle.engineSpecs.displacementCc);
+      setFuel(editingVehicle.engineSpecs.fuel);
+      setAspiration(editingVehicle.engineSpecs.aspiration);
+      setHorsepowerPs(editingVehicle.engineSpecs.horsepowerPs);
+      setTorqueNm(editingVehicle.engineSpecs.torqueNm);
+      setTransmission(editingVehicle.engineSpecs.transmission);
+      setDrivetrain(editingVehicle.engineSpecs.drivetrain);
+      setLengthMm(editingVehicle.dimensions.lengthMm);
+      setWidthMm(editingVehicle.dimensions.widthMm);
+      setHeightMm(editingVehicle.dimensions.heightMm);
+      setCurbWeightKg(editingVehicle.dimensions.curbWeightKg);
+      const existingImgs =
+        editingVehicle.images && editingVehicle.images.length > 0
+          ? editingVehicle.images
+          : editingVehicle.imageSrc
+            ? [editingVehicle.imageSrc]
+            : [];
+      setUploadedImages(
+        existingImgs.map((src, i) => ({
+          id: `existing-${i}`,
+          fileName: `photo-${i + 1}`,
+          mimeType: 'image/jpeg',
+          dataUrlOrUri: src,
+          angleTag: 'Exterior 3/4',
+          isPrimary: i === 0,
+        }))
+      );
+    } else {
+      setUploadedImages([]);
+      setSteering('RHD');
+      setAvailability('Ready for Export');
+    }
+  }, [isOpen, editingVehicle]);
+
   if (!isOpen) return null;
 
   const liveCbm = calculateVehicleCbm({lengthMm, widthMm, heightMm});
@@ -83,6 +152,18 @@ export const InventoryManagerModal: React.FC<InventoryManagerModalProps> = ({
       if (!file.type.startsWith('image/')) return;
       try {
         const compressed = await compressImageFile(file);
+        let finalUrl = compressed;
+        if (isAdmin) {
+          try {
+            finalUrl = await uploadAdminMediaFile({
+              fileName: file.name,
+              mimeType: 'image/webp',
+              dataBase64: compressed,
+            });
+          } catch {
+            // Keep compressed fallback if server upload is unavailable
+          }
+        }
         setUploadedImages((prev) => {
           const isFirst = prev.length === 0;
           return [
@@ -91,7 +172,7 @@ export const InventoryManagerModal: React.FC<InventoryManagerModalProps> = ({
               id: `img-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
               fileName: file.name,
               mimeType: file.type,
-              dataUrlOrUri: compressed,
+              dataUrlOrUri: finalUrl,
               angleTag: 'Exterior 3/4',
               isPrimary: isFirst,
             },
@@ -171,7 +252,7 @@ export const InventoryManagerModal: React.FC<InventoryManagerModalProps> = ({
       : undefined;
 
     const newVehicle: VehicleItem = {
-      id: `veh-${Date.now().toString(36)}`,
+      id: editingVehicle?.id || `veh-${Date.now().toString(36)}`,
       kind: 'vehicle',
       make: make.trim(),
       model: model.trim(),
@@ -200,27 +281,31 @@ export const InventoryManagerModal: React.FC<InventoryManagerModalProps> = ({
         heightMm: Number(heightMm),
         curbWeightKg: Number(curbWeightKg),
       },
-      steering: 'RHD',
+      steering,
       exteriorColor: exteriorColor.trim() || 'Factory Paint',
       category,
       portLocation,
-      availability: 'Ready for Export',
+      availability,
       fobUsd: Number(fobUsd),
       depositUsd: Math.max(1000, Math.round(Number(fobUsd) * 0.05)),
-      imageSrc: primaryImg?.dataUrlOrUri,
-      images: orderedImages,
-      blueprintVariant: getBlueprintFallback(category),
+      imageSrc: primaryImg?.dataUrlOrUri ?? editingVehicle?.imageSrc,
+      images: orderedImages ?? editingVehicle?.images,
+      blueprintVariant: editingVehicle?.blueprintVariant || getBlueprintFallback(category),
       inspection: {
         auctionHouse: auctionHouse.trim() || 'USS Tokyo',
         lotNumber: lotNumber.trim() || '1001',
         exteriorGrade,
         interiorGrade,
         overallGrade,
-        frameCondition: 'Inspected chassis rails, zero unverified structural repair',
+        frameCondition:
+          editingVehicle?.inspection.frameCondition ||
+          'Inspected chassis rails, zero unverified structural repair',
         odometerVerified,
-        shakenRemaining: 'Export Deregistered',
-        inspectorNotes: `${horsepowerPs} PS ${engineCode} (${aspiration}), ${lengthMm}×${widthMm}×${heightMm} mm (${liveCbm} m³).`,
-        panelMarks: {
+        shakenRemaining: editingVehicle?.inspection.shakenRemaining || 'Export Deregistered',
+        inspectorNotes:
+          editingVehicle?.inspection.inspectorNotes ||
+          `${horsepowerPs} PS ${engineCode} (${aspiration}), ${lengthMm}×${widthMm}×${heightMm} mm (${liveCbm} m³).`,
+        panelMarks: editingVehicle?.inspection.panelMarks || {
           frontBumper: 'A1',
           hood: 'Clean',
           leftSide: 'Clean',
@@ -260,7 +345,9 @@ export const InventoryManagerModal: React.FC<InventoryManagerModalProps> = ({
               Vehicle Inventory Management System
             </p>
             <h2 id="inv-manager-title" className="font-display text-xl font-bold text-[#141619]">
-              Add Stock Unit &amp; Inspect Data Schema
+              {editingVehicle
+                ? `Edit ${editingVehicle.year} ${editingVehicle.make} ${editingVehicle.model}`
+                : 'Add Stock Unit & Inspect Data Schema'}
             </h2>
           </div>
 
@@ -493,7 +580,7 @@ export const InventoryManagerModal: React.FC<InventoryManagerModalProps> = ({
                 </div>
               </div>
 
-              <div className="mt-3 flex flex-wrap items-center gap-6">
+              <div className="mt-3 flex flex-wrap items-center gap-4">
                 <label className="inline-flex items-center gap-2 text-xs font-medium text-[#141619] cursor-pointer">
                   <input
                     type="checkbox"
@@ -503,6 +590,34 @@ export const InventoryManagerModal: React.FC<InventoryManagerModalProps> = ({
                   />
                   JEVIC / Auction Odometer Verified
                 </label>
+                <div className="flex items-center gap-2">
+                  <label htmlFor="steering-side" className="text-xs font-medium text-[#141619]">
+                    Drive:
+                  </label>
+                  <select
+                    id="steering-side"
+                    value={steering}
+                    onChange={(e) => setSteering(e.target.value as 'RHD' | 'LHD')}
+                    className="h-8 rounded-md border border-[#E4E4E0] bg-white px-2 text-xs font-mono"
+                  >
+                    <option value="RHD">RHD</option>
+                    <option value="LHD">LHD</option>
+                  </select>
+                </div>
+                <div className="flex items-center gap-2">
+                  <label htmlFor="avail-status" className="text-xs font-medium text-[#141619]">
+                    Status:
+                  </label>
+                  <select
+                    id="avail-status"
+                    value={availability}
+                    onChange={(e) => setAvailability(e.target.value as 'Ready for Export' | 'Auction Clearing')}
+                    className="h-8 rounded-md border border-[#E4E4E0] bg-white px-2 text-xs"
+                  >
+                    <option value="Ready for Export">Ready for Export</option>
+                    <option value="Auction Clearing">Auction Clearing</option>
+                  </select>
+                </div>
                 <div className="flex items-center gap-2">
                   <label htmlFor="ext-color" className="text-xs font-medium text-[#141619]">
                     Paint Code / Color:
@@ -787,7 +902,7 @@ export const InventoryManagerModal: React.FC<InventoryManagerModalProps> = ({
                 type="submit"
                 className="h-10 rounded-md bg-[#C83228] px-6 text-sm font-semibold text-white hover:bg-[#AE2920] cursor-pointer"
               >
-                Publish Vehicle to Catalog
+                {editingVehicle ? 'Save Vehicle Changes' : 'Publish Vehicle to Catalog'}
               </button>
             </div>
           </form>

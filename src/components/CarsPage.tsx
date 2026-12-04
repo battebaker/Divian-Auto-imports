@@ -1,5 +1,5 @@
 import React, {useMemo, useState} from 'react';
-import {ArrowRight, Plus, RotateCcw, Search, ShieldCheck} from 'lucide-react';
+import {ArrowRight, RotateCcw, Search} from 'lucide-react';
 import {formatMoney} from '../data/inventory';
 import {
   AppPage,
@@ -18,8 +18,6 @@ interface CarsPageProps {
   onChangeCurrency: (code: CurrencyCode) => void;
   onSelectVehicle: (vehicle: VehicleItem, visibleVehicles: VehicleItem[]) => void;
   onHoldVehicle: (vehicle: VehicleItem) => void;
-  onOpenInventoryManager: () => void;
-  onOpenAccountDesk: () => void;
   onNavigatePage: (page: AppPage) => void;
 }
 
@@ -42,8 +40,6 @@ export const CarsPage: React.FC<CarsPageProps> = ({
   onChangeCurrency,
   onSelectVehicle,
   onHoldVehicle,
-  onOpenInventoryManager,
-  onOpenAccountDesk,
   onNavigatePage,
 }) => {
   const [vehicleCategory, setVehicleCategory] = useState<VehicleCategory | 'all'>(initialCategory);
@@ -154,20 +150,11 @@ export const CarsPage: React.FC<CarsPageProps> = ({
 
             <button
               type="button"
-              onClick={onOpenAccountDesk}
-              className="inline-flex h-10 items-center gap-1.5 rounded-md border border-[#E4E4E0] bg-white px-3 text-xs font-medium text-[#141619] hover:border-[#141619] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              onClick={() => onNavigatePage('request')}
+              className="inline-flex h-10 items-center gap-1.5 rounded-md bg-[#141619] px-3.5 text-xs font-semibold text-white hover:bg-[#C83228] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
-              <ShieldCheck className="h-3.5 w-3.5 text-[#C83228]" aria-hidden="true" />
-              <span>Account / Admin</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={onOpenInventoryManager}
-              className="inline-flex h-10 items-center gap-1.5 rounded-md border border-[#141619] bg-white px-3.5 text-xs font-semibold text-[#141619] hover:bg-[#141619] hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-              Add Vehicle / Schema
+              <span>Request Custom Vehicle</span>
+              <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
             </button>
           </div>
         </div>

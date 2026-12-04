@@ -3,7 +3,6 @@ import {User} from 'firebase/auth';
 import {
   FileCheck2,
   LogOut,
-  Plus,
   Printer,
   ShieldCheck,
   X,
@@ -39,8 +38,6 @@ interface AdminDeskModalProps {
   onClose: () => void;
   onSignIn: () => Promise<void>;
   onSignOut: () => Promise<void>;
-  onOpenAddVehicle: () => void;
-  onOpenAddPart: () => void;
   onTrackCode: (code: string) => void;
   onVerifyDocument: (docNumber: string) => void;
 }
@@ -72,8 +69,6 @@ export const AdminDeskModal: React.FC<AdminDeskModalProps> = ({
   onClose,
   onSignIn,
   onSignOut,
-  onOpenAddVehicle,
-  onOpenAddPart,
   onTrackCode,
   onVerifyDocument,
 }) => {
@@ -266,11 +261,11 @@ export const AdminDeskModal: React.FC<AdminDeskModalProps> = ({
               <ShieldCheck className="mx-auto h-8 w-8 text-[#141619]" aria-hidden="true" />
               <div className="max-w-md mx-auto space-y-2">
                 <h3 className="font-display text-lg font-bold text-[#141619]">
-                  Sign in with Google to Sync Invoices, Receipts, Orders &amp; Admin Tools
+                  Sign in with Google to Sync Invoices, Receipts &amp; Shipments
                 </h3>
                 <p className="text-sm text-[#5A606A]">
-                  Buyers can issue verifiable Proforma Invoices, download receipts, and track shipments. Verified
-                  administrators unlock live vehicle/parts publishing and official T/T receipt issuance.
+                  Access your verifiable Proforma Invoices, Official Payment Receipts, custom sourcing
+                  requests, and live vessel tracking records across devices.
                 </p>
               </div>
               {authError && (
@@ -301,30 +296,13 @@ export const AdminDeskModal: React.FC<AdminDeskModalProps> = ({
                 </div>
 
                 {isAdmin && (
-                  <div className="flex flex-wrap items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        onClose();
-                        onOpenAddVehicle();
-                      }}
-                      className="inline-flex h-9 items-center gap-1.5 rounded-md bg-[#141619] px-3 text-xs font-medium text-white hover:bg-[#C83228] transition-colors cursor-pointer"
-                    >
-                      <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                      Add Vehicle
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        onClose();
-                        onOpenAddPart();
-                      }}
-                      className="inline-flex h-9 items-center gap-1.5 rounded-md border border-[#141619] bg-white px-3 text-xs font-medium text-[#141619] hover:bg-[#141619] hover:text-white transition-colors cursor-pointer"
-                    >
-                      <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                      Add Spare Part
-                    </button>
-                  </div>
+                  <a
+                    href="/admin"
+                    className="inline-flex h-9 items-center gap-1.5 rounded-md bg-[#C83228] px-3.5 text-xs font-semibold text-white hover:bg-[#AE2920] transition-colors"
+                  >
+                    <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Open Separate Admin Site</span>
+                  </a>
                 )}
               </div>
 

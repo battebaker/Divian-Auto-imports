@@ -1,19 +1,17 @@
-import React, {useEffect, useMemo, useState} from 'react';
+import React, {useEffect, useMemo, useRef, useState} from 'react';
 import {onAuthStateChanged, User} from 'firebase/auth';
 import {doc, getDoc} from 'firebase/firestore';
-import {ArrowUp, Check, ShieldCheck} from 'lucide-react';
+import {ArrowUp, Check, ExternalLink} from 'lucide-react';
 import {AdminDeskModal} from './components/AdminDeskModal';
 import {CarsPage} from './components/CarsPage';
 import {ExportBagDrawer} from './components/ExportBagDrawer';
 import {HomePage} from './components/HomePage';
-import {InventoryManagerModal} from './components/InventoryManagerModal';
 import {ItemDetailModal} from './components/ItemDetailModal';
 import {LogisticsPage} from './components/LogisticsPage';
 import {Navbar} from './components/Navbar';
 import {OfflineIndicator} from './components/OfflineIndicator';
 import {PWAInstallButton} from './components/PWAInstallButton';
 import {RequestPage} from './components/RequestPage';
-import {SparePartManagerModal} from './components/SparePartManagerModal';
 import {SparePartsPage} from './components/SparePartsPage';
 import {SPARE_PARTS_INVENTORY, VEHICLE_INVENTORY} from './data/inventory';
 import {
@@ -34,10 +32,13 @@ import {
   VerifiableDocumentRecord,
 } from './types/catalog';
 import {
+  DEFAULT_STOREFRONT_CONTROLS,
+  fetchPublicCompanySettings,
+  StorefrontControls,
+} from './utils/adminApi';
+import {
   PersistedExportOrder,
   PersistedSourcingRequest,
-  saveSparePartToFirestore,
-  saveVehicleToFirestore,
   subscribeAuthorizedOrders,
   subscribeAuthorizedRequests,
   subscribeAuthorizedShipments,
@@ -87,12 +88,13 @@ export default function App() {
   );
 
   const [cloudVehicles, setCloudVehicles] = useState<VehicleItem[]>([]);
-  const [localVehicles, setLocalVehicles] = useState<VehicleItem[]>([]);
   const [cloudParts, setCloudParts] = useState<SparePartItem[]>([]);
-  const [localParts, setLocalParts] = useState<SparePartItem[]>([]);
+  const [storefront, setStorefront] = useState<StorefrontControls>(DEFAULT_STOREFRONT_CONTROLS);
+  const [whatsappNumber, setWhatsappNumber] = useState('81455001920');
 
   const [activePage, setActivePage] = useState<AppPage>(initialHash.page);
   const [currency, setCurrency] = useState<CurrencyCode>('USD');
+  const currencyInitializedRef = useRef(false);
   const [selectedPortId, setSelectedPortId] = useState<string>('mombasa');
   const [trackingCodeFocus, setTrackingCodeFocus] = useState<string>(initialHash.trackCode);
   const [verifyDocFocus, setVerifyDocFocus] = useState<string>(initialHash.verifyDocCode);
@@ -108,33 +110,66 @@ export default function App() {
 
   const [activeItem, setActiveItem] = useState<CatalogItem | null>(null);
   const [modalList, setModalList] = useState<CatalogItem[]>([]);
-  const [inventoryModalOpen, setInventoryModalOpen] = useState(false);
-  const [partModalOpen, setPartModalOpen] = useState(false);
   const [deskModalOpen, setDeskModalOpen] = useState(false);
   const [bagOpen, setBagOpen] = useState(false);
   const [bagEntries, setBagEntries] = useState<CartEntry[]>([]);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [showScrollTop, setShowScrollTop] = useState(false);
 
+  // Sync live Admin Storefront Controls from Express Backend
+  useEffect(() => {
+    const syncStorefront = async () => {
+      const settings = await fetchPublicCompanySettings(true);
+      if (!settings) return;
+      setWhatsappNumber(settings.whatsappNumber || '81455001920');
+      const nextStorefront = {
+        ...DEFAULT_STOREFRONT_CONTROLS,
+        ...(settings.storefront || {}),
+      };
+      setStorefront(nextStorefront);
+      if (!currencyInitializedRef.current && nextStorefront.defaultCurrency) {
+        setCurrency(nextStorefront.defaultCurrency);
+        currencyInitializedRef.current = true;
+      }
+    };
+
+    void syncStorefront();
+    const interval = window.setInterval(() => void syncStorefront(), 15000);
+    const onFocus = () => void syncStorefront();
+    window.addEventListener('focus', onFocus);
+    return () => {
+      window.clearInterval(interval);
+      window.removeEventListener('focus', onFocus);
+    };
+  }, []);
+
   const vehicles = useMemo(() => {
-    const merged = [...cloudVehicles, ...localVehicles, ...VEHICLE_INVENTORY];
+    const hiddenSet = new Set(storefront.hiddenVehicleIds || []);
+    const depositRatio = Math.min(1, Math.max(0.05, (storefront.depositPercent || 5) / 100));
+    const merged = [...cloudVehicles, ...VEHICLE_INVENTORY];
     const seen = new Set<string>();
-    return merged.filter((item) => {
-      if (seen.has(item.id)) return false;
-      seen.add(item.id);
-      return true;
-    });
-  }, [cloudVehicles, localVehicles]);
+    return merged
+      .filter((item) => {
+        if (seen.has(item.id) || hiddenSet.has(item.id)) return false;
+        seen.add(item.id);
+        return true;
+      })
+      .map((item) => ({
+        ...item,
+        depositUsd: Math.max(500, Math.round(item.fobUsd * depositRatio)),
+      }));
+  }, [cloudVehicles, storefront.hiddenVehicleIds, storefront.depositPercent]);
 
   const spareParts = useMemo(() => {
-    const merged = [...cloudParts, ...localParts, ...SPARE_PARTS_INVENTORY];
+    const hiddenSet = new Set(storefront.hiddenPartIds || []);
+    const merged = [...cloudParts, ...SPARE_PARTS_INVENTORY];
     const seen = new Set<string>();
     return merged.filter((item) => {
-      if (seen.has(item.id)) return false;
+      if (seen.has(item.id) || hiddenSet.has(item.id)) return false;
       seen.add(item.id);
       return true;
     });
-  }, [cloudParts, localParts]);
+  }, [cloudParts, storefront.hiddenPartIds]);
 
   useEffect(() => {
     const unsubVeh = subscribeVehicles(
@@ -263,34 +298,6 @@ export default function App() {
     showToast('Signed out of Divian Auto Imports');
   };
 
-  const handleAddVehicleToCatalog = async (newVehicle: VehicleItem) => {
-    if (isAdmin) {
-      await saveVehicleToFirestore(newVehicle);
-      navigateToPage('cars');
-      showToast(`${newVehicle.year} ${newVehicle.make} ${newVehicle.model} saved to cloud inventory`);
-    } else {
-      setLocalVehicles((prev) => [newVehicle, ...prev]);
-      navigateToPage('cars');
-      showToast(
-        `${newVehicle.year} ${newVehicle.make} ${newVehicle.model} added to session preview (Admin sign-in saves permanently)`
-      );
-    }
-  };
-
-  const handleAddPartToCatalog = async (newPart: SparePartItem) => {
-    if (isAdmin) {
-      await saveSparePartToFirestore(newPart);
-      navigateToPage('spare-parts');
-      showToast(`${newPart.brand} ${newPart.name} saved to cloud spare parts catalog`);
-    } else {
-      setLocalParts((prev) => [newPart, ...prev]);
-      navigateToPage('spare-parts');
-      showToast(
-        `${newPart.name} added to session preview (Admin sign-in saves permanently)`
-      );
-    }
-  };
-
   const handleAddVehicle = (vehicle: VehicleItem, paymentMode: 'deposit' | 'full') => {
     setBagEntries((prev) => {
       const existing = prev.find((e) => e.item.id === vehicle.id);
@@ -371,6 +378,51 @@ export default function App() {
     setActiveItem(modalList[nextIdx]);
   };
 
+  const announcementClass =
+    storefront.announcementTone === 'crimson'
+      ? 'bg-[#C83228] text-white'
+      : storefront.announcementTone === 'emerald'
+        ? 'bg-emerald-800 text-white'
+        : 'bg-[#141619] text-white';
+
+  // Storefront Maintenance Pause Controlled by Admin Site
+  if (storefront.maintenanceMode) {
+    return (
+      <div className="min-h-screen flex flex-col justify-between bg-[#F7F7F5] text-[#141619] px-4 py-12">
+        <div className="mx-auto max-w-xl my-auto rounded-lg border border-[#E4E4E0] bg-white p-8 text-center space-y-5">
+          <div className="mx-auto h-20 w-48 overflow-hidden">
+            <img
+              src="/assets/aistudio/1796317162101_b3fb16cf.jpg"
+              alt="Divian Auto Imports"
+              className="h-full w-full object-cover object-center mix-blend-multiply"
+            />
+          </div>
+          <h1 className="font-display text-2xl font-bold text-[#141619]">
+            Scheduled Port Inventory Update
+          </h1>
+          <p className="text-sm leading-relaxed text-[#5A606A]">
+            {storefront.maintenanceMessage}
+          </p>
+          <div className="flex flex-wrap justify-center gap-3 pt-2">
+            <a
+              href={`https://wa.me/${whatsappNumber}`}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex h-10 items-center rounded-md bg-[#141619] px-5 text-xs font-semibold text-white hover:bg-[#C83228]"
+            >
+              Contact Yokohama Export Desk
+            </a>
+          </div>
+        </div>
+        <div className="text-center text-xs text-[#5A606A]">
+          <a href="/admin" className="hover:text-[#141619] underline underline-offset-4">
+            Staff Admin Console
+          </a>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div id="top" className="min-h-screen flex flex-col bg-[#F7F7F5] text-[#141619]">
       <Navbar
@@ -380,54 +432,112 @@ export default function App() {
         onNavigate={navigateToPage}
       />
 
+      {/* Admin-Controlled Storefront Announcement Strip */}
+      {storefront.announcementEnabled && storefront.announcementText && (
+        <div className={`${announcementClass} border-b border-black/10 px-4 py-2 text-center text-xs font-medium`}>
+          <p className="mx-auto max-w-7xl">{storefront.announcementText}</p>
+        </div>
+      )}
+
       <main className="flex-1">
         {activePage === 'home' && (
           <HomePage
             vehicles={vehicles}
             parts={spareParts}
             currency={currency}
+            storefront={storefront}
             onNavigatePage={navigateToPage}
             onSelectVehicle={(vehicle, list) => openDetailModal(vehicle, list)}
           />
         )}
 
         {activePage === 'cars' && (
-          <CarsPage
-            vehicles={vehicles}
-            currency={currency}
-            onChangeCurrency={setCurrency}
-            onSelectVehicle={(vehicle, visibleVehicles) => openDetailModal(vehicle, visibleVehicles)}
-            onHoldVehicle={(vehicle) => handleAddVehicle(vehicle, 'deposit')}
-            onOpenInventoryManager={() => setInventoryModalOpen(true)}
-            onOpenAccountDesk={() => setDeskModalOpen(true)}
-            onNavigatePage={navigateToPage}
-          />
+          storefront.carsEnabled ? (
+            <CarsPage
+              vehicles={vehicles}
+              currency={currency}
+              onChangeCurrency={setCurrency}
+              onSelectVehicle={(vehicle, visibleVehicles) => openDetailModal(vehicle, visibleVehicles)}
+              onHoldVehicle={(vehicle) => handleAddVehicle(vehicle, 'deposit')}
+              onNavigatePage={navigateToPage}
+            />
+          ) : (
+            <section className="mx-auto max-w-2xl px-4 py-20 text-center space-y-4">
+              <h1 className="font-display text-2xl font-bold text-[#141619]">
+                Vehicle Catalog Temporarily Paused
+              </h1>
+              <p className="text-sm text-[#5A606A]">
+                Vehicle reservations are currently paused while our Yokohama yard updates allocations.
+              </p>
+              <button
+                type="button"
+                onClick={() => navigateToPage('request')}
+                className="inline-flex h-10 items-center rounded-md bg-[#C83228] px-5 text-xs font-semibold text-white cursor-pointer"
+              >
+                Submit Custom Vehicle Request
+              </button>
+            </section>
+          )
         )}
 
         {activePage === 'spare-parts' && (
-          <SparePartsPage
-            parts={spareParts}
-            currency={currency}
-            onChangeCurrency={setCurrency}
-            onSelectPart={(part, visibleParts) => openDetailModal(part, visibleParts)}
-            onAddPart={(part) => handleAddPart(part, 1)}
-            onOpenPartManager={() => setPartModalOpen(true)}
-            onOpenAccountDesk={() => setDeskModalOpen(true)}
-            onNavigatePage={navigateToPage}
-          />
+          storefront.partsEnabled ? (
+            <SparePartsPage
+              parts={spareParts}
+              currency={currency}
+              onChangeCurrency={setCurrency}
+              onSelectPart={(part, visibleParts) => openDetailModal(part, visibleParts)}
+              onAddPart={(part) => handleAddPart(part, 1)}
+              onNavigatePage={navigateToPage}
+            />
+          ) : (
+            <section className="mx-auto max-w-2xl px-4 py-20 text-center space-y-4">
+              <h1 className="font-display text-2xl font-bold text-[#141619]">
+                Spare Parts Dispatch Temporarily Paused
+              </h1>
+              <p className="text-sm text-[#5A606A]">
+                Our Osaka parts warehouse is conducting stock count. Please contact our desk or submit a sourcing inquiry.
+              </p>
+              <button
+                type="button"
+                onClick={() => navigateToPage('request')}
+                className="inline-flex h-10 items-center rounded-md bg-[#141619] px-5 text-xs font-semibold text-white cursor-pointer"
+              >
+                Submit Parts Sourcing Request
+              </button>
+            </section>
+          )
         )}
 
         {activePage === 'request' && (
-          <RequestPage
-            currency={currency}
-            selectedPortId={selectedPortId}
-            user={user}
-            onRequestSignIn={handleSignIn}
-            onOpenAccountDesk={() => setDeskModalOpen(true)}
-            onChangeCurrency={setCurrency}
-            onChangePortId={setSelectedPortId}
-            onNavigatePage={navigateToPage}
-          />
+          storefront.requestsEnabled ? (
+            <RequestPage
+              currency={currency}
+              selectedPortId={selectedPortId}
+              user={user}
+              onRequestSignIn={handleSignIn}
+              onOpenAccountDesk={() => setDeskModalOpen(true)}
+              onChangeCurrency={setCurrency}
+              onChangePortId={setSelectedPortId}
+              onNavigatePage={navigateToPage}
+            />
+          ) : (
+            <section className="mx-auto max-w-2xl px-4 py-20 text-center space-y-4">
+              <h1 className="font-display text-2xl font-bold text-[#141619]">
+                Custom Auction Requests Temporarily Paused
+              </h1>
+              <p className="text-sm text-[#5A606A]">
+                New custom auction bidding requests are closed between Japanese auction sessions. Browse ready port stock instead.
+              </p>
+              <button
+                type="button"
+                onClick={() => navigateToPage('cars')}
+                className="inline-flex h-10 items-center rounded-md bg-[#141619] px-5 text-xs font-semibold text-white cursor-pointer"
+              >
+                Browse Ready Stock
+              </button>
+            </section>
+          )
         )}
 
         {activePage === 'logistics' && (
@@ -446,16 +556,18 @@ export default function App() {
         )}
       </main>
 
-      {/* Clean Footer */}
+      {/* Clean Customer Storefront Footer */}
       <footer className="border-t border-[#E4E4E0] bg-white py-12">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <div className="grid grid-cols-1 gap-8 md:grid-cols-4">
             <div className="md:col-span-2">
-              <img
-                src="/assets/aistudio/1796317162101_b3fb16cf.jpg"
-                alt="Divian Auto Imports"
-                className="h-14 w-auto object-contain mix-blend-multiply"
-              />
+              <div className="h-24 w-56 overflow-hidden">
+                <img
+                  src="/assets/aistudio/1796317162101_b3fb16cf.jpg"
+                  alt="Divian Auto Imports"
+                  className="h-full w-full object-cover object-center mix-blend-multiply"
+                />
+              </div>
               <p className="mt-3 max-w-sm text-sm text-[#5A606A]">
                 Licensed Japanese Used Vehicle &amp; Genuine Parts Exporter · Daikoku Pier Yard, Tsurumi-ku,
                 Yokohama 230-0054, Japan.
@@ -464,13 +576,10 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => setDeskModalOpen(true)}
-                  className="inline-flex h-9 items-center gap-1.5 rounded-md border border-[#E4E4E0] bg-[#F7F7F5] px-3 text-xs font-medium text-[#141619] hover:border-[#141619] cursor-pointer"
+                  className="inline-flex h-9 items-center gap-1.5 rounded-md bg-[#141619] px-3.5 text-xs font-medium text-white hover:bg-[#C83228] transition-colors cursor-pointer"
                 >
-                  <ShieldCheck className="h-3.5 w-3.5 text-[#C83228]" aria-hidden="true" />
                   <span>
-                    {user
-                      ? `${isAdmin ? 'Admin Console' : 'Buyer Portal'} (${user.email})`
-                      : 'Buyer & Admin Account Portal'}
+                    {user ? `Buyer Portal (${user.email})` : 'Buyer Account Portal'}
                   </span>
                 </button>
                 <button
@@ -548,7 +657,16 @@ export default function App() {
           </div>
           <div className="mt-10 flex flex-col items-start justify-between gap-4 border-t border-[#E4E4E0] pt-6 text-xs text-[#5A606A] sm:flex-row sm:items-center">
             <p>© {new Date().getFullYear()} Divian Auto Imports. All rights reserved.</p>
-            <p className="font-mono">JUMVEA Member Export Desk · Yokohama / Kobe</p>
+            <div className="flex items-center gap-4">
+              <span className="font-mono">JUMVEA Member Export Desk · Yokohama / Kobe</span>
+              <a
+                href="/admin"
+                className="inline-flex items-center gap-1 text-[#5A606A] hover:text-[#141619] underline underline-offset-4"
+              >
+                <span>Staff Admin Site</span>
+                <ExternalLink className="h-3 w-3" aria-hidden="true" />
+              </a>
+            </div>
           </div>
         </div>
       </footer>
@@ -568,23 +686,6 @@ export default function App() {
         }
       />
 
-      <InventoryManagerModal
-        isOpen={inventoryModalOpen}
-        onClose={() => setInventoryModalOpen(false)}
-        onAddVehicleToCatalog={(v) => void handleAddVehicleToCatalog(v)}
-      />
-
-      <SparePartManagerModal
-        isOpen={partModalOpen}
-        isAdmin={isAdmin}
-        onClose={() => setPartModalOpen(false)}
-        onAddPartToCatalog={(p) => handleAddPartToCatalog(p)}
-        onRequestSignIn={() => {
-          setPartModalOpen(false);
-          setDeskModalOpen(true);
-        }}
-      />
-
       <AdminDeskModal
         isOpen={deskModalOpen}
         user={user}
@@ -597,8 +698,6 @@ export default function App() {
         onClose={() => setDeskModalOpen(false)}
         onSignIn={handleSignIn}
         onSignOut={handleSignOut}
-        onOpenAddVehicle={() => setInventoryModalOpen(true)}
-        onOpenAddPart={() => setPartModalOpen(true)}
         onTrackCode={navigateToTrackCode}
         onVerifyDocument={navigateToVerifyDoc}
       />

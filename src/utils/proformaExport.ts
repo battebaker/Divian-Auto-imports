@@ -8,6 +8,7 @@ import {
   VerifiableDocStatus,
   VerifiableDocType,
 } from '../types/catalog';
+import {getCachedPublicCompanySettings} from './adminApi';
 import {ShippingQuoteBreakdown} from './shippingCalculator';
 import {
   buildVerifyDocumentUrl,
@@ -18,7 +19,8 @@ import {
 export const EXPORT_DESK_WHATSAPP_NUMBER = '81455001920';
 
 export function buildWhatsAppInquiryUrl(message: string): string {
-  return `https://wa.me/${EXPORT_DESK_WHATSAPP_NUMBER}?text=${encodeURIComponent(message)}`;
+  const liveWhatsapp = getCachedPublicCompanySettings()?.whatsappNumber || EXPORT_DESK_WHATSAPP_NUMBER;
+  return `https://wa.me/${liveWhatsapp}?text=${encodeURIComponent(message)}`;
 }
 
 export function buildVehicleWhatsAppMessage(
@@ -126,6 +128,15 @@ async function prepareVerifiablePayload(
 }
 
 function buildProformaDocumentHtml(params: RenderedDocPayload): string {
+  const settings = getCachedPublicCompanySettings();
+  const yardAddress =
+    settings?.yardAddress || 'Daikoku Pier Export Yard, Tsurumi-ku, Yokohama 230-0054, Japan';
+  const whatsappDisplay = settings?.whatsappNumber || EXPORT_DESK_WHATSAPP_NUMBER;
+  const jumveaNumber = settings?.jumveaNumber || 'YK-40918';
+  const bankName = settings?.bankName || 'MUFG Bank, Yokohama Branch';
+  const swiftCode = settings?.swiftCode || 'BOTKJPJT';
+  const accountName = settings?.accountName || 'Divian Auto Imports Co., Ltd.';
+
   const isReceipt = params.docType === 'Official Payment Receipt';
   const rowHtml = params.rows
     .map(
@@ -178,8 +189,8 @@ function buildProformaDocumentHtml(params: RenderedDocPayload): string {
   <div class="header">
     <div>
       <div class="brand">DIVIAN <span class="accent">AUTO IMPORTS</span></div>
-      <div class="muted">Daikoku Pier Export Yard, Tsurumi-ku, Yokohama 230-0054, Japan</div>
-      <div class="muted">Tel / WhatsApp: +81 45-500-1920 · JUMVEA Licensed Exporter #YK-40918</div>
+      <div class="muted">${escapeHtml(yardAddress)}</div>
+      <div class="muted">Tel / WhatsApp: +${escapeHtml(whatsappDisplay)} · JUMVEA Licensed Exporter #${escapeHtml(jumveaNumber)}</div>
     </div>
     <div class="meta">
       <div><strong>${escapeHtml(params.docType.toUpperCase())}</strong></div>
@@ -260,7 +271,7 @@ function buildProformaDocumentHtml(params: RenderedDocPayload): string {
   <div class="footer">
     <div>
       <strong>${isReceipt ? 'Payment Settlement Confirmation' : 'Telegraphic Transfer (T/T) Remittance'}</strong><br/>
-      Bank: MUFG Bank, Yokohama Branch (SWIFT: BOTKJPJT) · Acct: Divian Auto Imports Co., Ltd.
+      Bank: ${escapeHtml(bankName)} (SWIFT: ${escapeHtml(swiftCode)}) · Acct: ${escapeHtml(accountName)}
       ${params.paymentMethod ? `<br/>Method: ${escapeHtml(params.paymentMethod)}` : ''}
     </div>
     <div>

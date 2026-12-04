@@ -1,11 +1,13 @@
-import React, {useRef, useState} from 'react';
+import React, {useEffect, useRef, useState} from 'react';
 import {ImagePlus, Trash2, Upload, X} from 'lucide-react';
 import {BlueprintVariant, PartCategory, SparePartItem} from '../types/catalog';
+import {uploadAdminMediaFile} from '../utils/adminApi';
 import {compressImageFile} from '../utils/imageCompress';
 
 interface SparePartManagerModalProps {
   isOpen: boolean;
   isAdmin: boolean;
+  editingPart?: SparePartItem | null;
   onClose: () => void;
   onAddPartToCatalog: (part: SparePartItem) => Promise<void> | void;
   onRequestSignIn: () => void;
@@ -30,6 +32,7 @@ const BLUEPRINT_BY_CATEGORY: Record<PartCategory, BlueprintVariant> = {
 export const SparePartManagerModal: React.FC<SparePartManagerModalProps> = ({
   isOpen,
   isAdmin,
+  editingPart = null,
   onClose,
   onAddPartToCatalog,
   onRequestSignIn,
@@ -54,6 +57,37 @@ export const SparePartManagerModal: React.FC<SparePartManagerModalProps> = ({
   const [errorMsg, setErrorMsg] = useState('');
   const fileInputRef = useRef<HTMLInputElement>(null);
 
+  useEffect(() => {
+    if (!isOpen) return;
+    setErrorMsg('');
+    if (editingPart) {
+      setBrand(editingPart.brand);
+      setName(editingPart.name);
+      setOemNumber(editingPart.oemNumber);
+      setCrossRefsRaw(editingPart.crossRefNumbers.join(', '));
+      setCategory(editingPart.category);
+      setCondition(editingPart.condition);
+      setCompatibleRaw(editingPart.compatibleChassis.join(', '));
+      setWeightKg(editingPart.weightKg);
+      setHsCode(editingPart.hsCode);
+      setWarehouse(editingPart.warehouse);
+      setStockQty(editingPart.stockQty);
+      setUnitPriceUsd(editingPart.unitPriceUsd);
+      setSpecs(editingPart.specs);
+      setImageSrc(editingPart.imageSrc);
+      setImageName(editingPart.imageSrc ? 'Existing SKU Photo' : '');
+    } else {
+      setBrand('Toyota Genuine');
+      setName('');
+      setOemNumber('');
+      setCrossRefsRaw('');
+      setCompatibleRaw('');
+      setSpecs('');
+      setImageSrc(undefined);
+      setImageName('');
+    }
+  }, [isOpen, editingPart]);
+
   if (!isOpen) return null;
 
   const handleFile = async (files: FileList | null) => {
@@ -62,7 +96,19 @@ export const SparePartManagerModal: React.FC<SparePartManagerModalProps> = ({
     if (!file.type.startsWith('image/')) return;
     try {
       const compressed = await compressImageFile(file);
-      setImageSrc(compressed);
+      let finalUrl = compressed;
+      if (isAdmin) {
+        try {
+          finalUrl = await uploadAdminMediaFile({
+            fileName: file.name,
+            mimeType: 'image/webp',
+            dataBase64: compressed,
+          });
+        } catch {
+          // Keep compressed fallback if server upload is unavailable
+        }
+      }
+      setImageSrc(finalUrl);
       setImageName(file.name);
     } catch {
       setErrorMsg('Could not process image file. Try a smaller JPG/PNG/WebP image.');
@@ -92,7 +138,7 @@ export const SparePartManagerModal: React.FC<SparePartManagerModalProps> = ({
     setSubmitting(true);
     try {
       const newPart: SparePartItem = {
-        id: `part-${Date.now().toString(36)}`,
+        id: editingPart?.id || `part-${Date.now().toString(36)}`,
         kind: 'part',
         brand: brand.trim(),
         name: name.trim(),
@@ -110,7 +156,7 @@ export const SparePartManagerModal: React.FC<SparePartManagerModalProps> = ({
         stockQty: Math.max(1, Math.round(Number(stockQty) || 1)),
         unitPriceUsd: Math.max(1, Number(unitPriceUsd) || 1),
         imageSrc,
-        blueprintVariant: BLUEPRINT_BY_CATEGORY[category],
+        blueprintVariant: editingPart?.blueprintVariant || BLUEPRINT_BY_CATEGORY[category],
         specs: specs.trim(),
       };
 
@@ -145,7 +191,7 @@ export const SparePartManagerModal: React.FC<SparePartManagerModalProps> = ({
           <div>
             <p className="font-mono text-xs text-[#5A606A]">Osaka / Yokohama Parts Inventory</p>
             <h2 id="part-manager-title" className="font-display text-xl font-bold text-[#141619]">
-              Add OEM or JDM Spare Part SKU
+              {editingPart ? `Edit ${editingPart.brand} ${editingPart.name}` : 'Add OEM or JDM Spare Part SKU'}
             </h2>
           </div>
 
@@ -406,7 +452,13 @@ export const SparePartManagerModal: React.FC<SparePartManagerModalProps> = ({
               disabled={submitting}
               className="h-10 rounded-md bg-[#C83228] px-6 text-sm font-semibold text-white hover:bg-[#AE2920] disabled:opacity-60 cursor-pointer"
             >
-              {submitting ? 'Saving...' : isAdmin ? 'Publish to Cloud Catalog' : 'Add to Session Catalog'}
+              {submitting
+                ? 'Saving...'
+                : editingPart
+                  ? 'Save Spare Part Changes'
+                  : isAdmin
+                    ? 'Publish to Cloud Catalog'
+                    : 'Add to Session Catalog'}
             </button>
           </div>
         </form>

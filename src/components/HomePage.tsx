@@ -7,6 +7,7 @@ import {
   SparePartItem,
   VehicleItem,
 } from '../types/catalog';
+import {StorefrontControls} from '../utils/adminApi';
 import {calculateVehicleCbm} from '../utils/shippingCalculator';
 import {PWAInstallButton} from './PWAInstallButton';
 import {MediaFrame} from './TechnicalArtwork';
@@ -15,6 +16,7 @@ interface HomePageProps {
   vehicles: VehicleItem[];
   parts: SparePartItem[];
   currency: CurrencyCode;
+  storefront: StorefrontControls;
   onNavigatePage: (page: AppPage) => void;
   onSelectVehicle: (vehicle: VehicleItem, list: VehicleItem[]) => void;
 }
@@ -23,15 +25,19 @@ export const HomePage: React.FC<HomePageProps> = ({
   vehicles,
   parts,
   currency,
+  storefront,
   onNavigatePage,
   onSelectVehicle,
 }) => {
   const spotlightUnits = useMemo(() => {
-    const ids = ['veh-wrangler-rubicon-white', 'veh-mb-glc43-coupe', 'veh-bnr32-gtr'];
-    return ids
+    const chosen = storefront.spotlightVehicleIds
       .map((id) => vehicles.find((v) => v.id === id))
       .filter((v): v is VehicleItem => Boolean(v));
-  }, [vehicles]);
+    if (chosen.length >= 3) return chosen.slice(0, 3);
+    const chosenIds = new Set(chosen.map((v) => v.id));
+    const fill = vehicles.filter((v) => !chosenIds.has(v.id)).slice(0, 3 - chosen.length);
+    return [...chosen, ...fill];
+  }, [vehicles, storefront.spotlightVehicleIds]);
 
   return (
     <>
@@ -42,40 +48,45 @@ export const HomePage: React.FC<HomePageProps> = ({
             <div className="flex flex-col justify-between space-y-8 lg:col-span-6 lg:py-2">
               <div className="space-y-5">
                 <p className="font-mono text-xs font-medium uppercase tracking-wider text-[#5A606A]">
-                  Divian Auto Imports · Yokohama, Kobe &amp; Osaka Export Yards
+                  {storefront.heroKicker}
                 </p>
                 <h1 className="font-display text-[clamp(2.15rem,4vw,3.45rem)] font-bold leading-[1.06] tracking-tight text-[#141619] [text-wrap:balance]">
-                  Japanese Used Vehicles, Performance Imports &amp; OEM Spare Parts.
+                  {storefront.heroHeadline}
                 </h1>
                 <p className="max-w-xl text-base leading-relaxed text-[#5A606A]">
-                  Browse verified Grade 4+ stock ready at Japanese export terminals—from JDM classics and
-                  4x4 SUVs to late-model AMG, BMW, and Range Rover imports—plus genuine factory spare parts.
+                  {storefront.heroSubheadline}
                 </p>
               </div>
 
               <div className="flex flex-wrap items-center gap-3">
-                <button
-                  type="button"
-                  onClick={() => onNavigatePage('cars')}
-                  className="inline-flex h-11 items-center gap-2 rounded-md bg-[#C83228] px-6 py-2.5 text-sm font-semibold text-white hover:bg-[#AE2920] transition-colors duration-150 whitespace-nowrap cursor-pointer"
-                >
-                  Browse {vehicles.length} Cars
-                  <ArrowRight className="h-4 w-4" aria-hidden="true" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onNavigatePage('spare-parts')}
-                  className="inline-flex h-11 items-center rounded-md border border-[#E4E4E0] bg-[#F7F7F5] px-5 py-2.5 text-sm font-semibold text-[#141619] hover:bg-[#EEEEEC] transition-colors duration-150 whitespace-nowrap cursor-pointer"
-                >
-                  Spare Parts ({parts.length})
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onNavigatePage('request')}
-                  className="inline-flex h-11 items-center px-3 py-2.5 text-sm font-semibold text-[#5A606A] hover:text-[#141619] underline underline-offset-4 decoration-[#E4E4E0] hover:decoration-[#141619] transition-colors whitespace-nowrap cursor-pointer"
-                >
-                  Request Custom Sourcing
-                </button>
+                {storefront.carsEnabled && (
+                  <button
+                    type="button"
+                    onClick={() => onNavigatePage('cars')}
+                    className="inline-flex h-11 items-center gap-2 rounded-md bg-[#C83228] px-6 py-2.5 text-sm font-semibold text-white hover:bg-[#AE2920] transition-colors duration-150 whitespace-nowrap cursor-pointer"
+                  >
+                    Browse {vehicles.length} Cars
+                    <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                  </button>
+                )}
+                {storefront.partsEnabled && (
+                  <button
+                    type="button"
+                    onClick={() => onNavigatePage('spare-parts')}
+                    className="inline-flex h-11 items-center rounded-md border border-[#E4E4E0] bg-[#F7F7F5] px-5 py-2.5 text-sm font-semibold text-[#141619] hover:bg-[#EEEEEC] transition-colors duration-150 whitespace-nowrap cursor-pointer"
+                  >
+                    Spare Parts ({parts.length})
+                  </button>
+                )}
+                {storefront.requestsEnabled && (
+                  <button
+                    type="button"
+                    onClick={() => onNavigatePage('request')}
+                    className="inline-flex h-11 items-center px-3 py-2.5 text-sm font-semibold text-[#5A606A] hover:text-[#141619] underline underline-offset-4 decoration-[#E4E4E0] hover:decoration-[#141619] transition-colors whitespace-nowrap cursor-pointer"
+                  >
+                    Request Custom Sourcing
+                  </button>
+                )}
                 <PWAInstallButton />
               </div>
             </div>
@@ -84,8 +95,8 @@ export const HomePage: React.FC<HomePageProps> = ({
             <div className="flex flex-col gap-3 lg:col-span-6">
               <div className="relative flex-1 min-h-[250px] overflow-hidden rounded-lg border border-[#E4E4E0] bg-[#EEEEEC]">
                 <img
-                  src="/src/assets/images/hero_yokohama_export_1796391236349.jpg"
-                  alt="Japanese 4x4 SUV and sports coupe staged inside Yokohama port inspection warehouse"
+                  src={storefront.heroImageUrl || '/src/assets/images/hero_yokohama_export_1796391236349.jpg'}
+                  alt="Divian Auto Imports Japanese export yard staging"
                   referrerPolicy="no-referrer"
                   className="h-full w-full object-cover"
                 />
@@ -231,7 +242,7 @@ export const HomePage: React.FC<HomePageProps> = ({
         </div>
       </section>
 
-      {/* Section 3: Featured Arrivals Preview (routes into Cars page) */}
+      {/* Section 3: Featured Arrivals Preview (Admin-Pinned Spotlight Units) */}
       <section className="py-14 sm:py-16 bg-white">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <div className="mb-8 flex flex-wrap items-end justify-between gap-4 border-b border-[#E4E4E0] pb-5">

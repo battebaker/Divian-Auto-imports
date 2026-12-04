@@ -1,5 +1,5 @@
 import React, {useMemo, useState} from 'react';
-import {ArrowRight, Plus, RotateCcw, Search, ShieldCheck} from 'lucide-react';
+import {ArrowRight, RotateCcw, Search} from 'lucide-react';
 import {formatMoney} from '../data/inventory';
 import {
   AppPage,
@@ -16,8 +16,6 @@ interface SparePartsPageProps {
   onChangeCurrency: (code: CurrencyCode) => void;
   onSelectPart: (part: SparePartItem, visibleParts: SparePartItem[]) => void;
   onAddPart: (part: SparePartItem) => void;
-  onOpenPartManager: () => void;
-  onOpenAccountDesk: () => void;
   onNavigatePage: (page: AppPage) => void;
 }
 
@@ -37,8 +35,6 @@ export const SparePartsPage: React.FC<SparePartsPageProps> = ({
   onChangeCurrency,
   onSelectPart,
   onAddPart,
-  onOpenPartManager,
-  onOpenAccountDesk,
   onNavigatePage,
 }) => {
   const [partCategory, setPartCategory] = useState<PartCategory | 'all'>('all');
@@ -126,24 +122,6 @@ export const SparePartsPage: React.FC<SparePartsPageProps> = ({
 
           <div className="flex flex-wrap items-center gap-2.5">
             <CurrencySelector currency={currency} onChangeCurrency={onChangeCurrency} />
-
-            <button
-              type="button"
-              onClick={onOpenAccountDesk}
-              className="inline-flex h-10 items-center gap-1.5 rounded-md border border-[#E4E4E0] bg-white px-3 text-xs font-medium text-[#141619] hover:border-[#141619] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              <ShieldCheck className="h-3.5 w-3.5 text-[#C83228]" aria-hidden="true" />
-              <span>Account / Admin</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={onOpenPartManager}
-              className="inline-flex h-10 items-center gap-1.5 rounded-md border border-[#141619] bg-white px-3.5 text-xs font-semibold text-[#141619] hover:bg-[#141619] hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-              Add Spare Part
-            </button>
 
             <button
               type="button"

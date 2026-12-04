@@ -117,7 +117,7 @@ export async function saveVehicleToFirestore(vehicle: VehicleItem): Promise<void
     .filter((s) => typeof s === 'string' && s.length <= 345000)
     .slice(0, 6);
 
-  const payload = {
+  const baseFields = {
     ...vehicle,
     id,
     make: vehicle.make.slice(0, 60),
@@ -131,19 +131,33 @@ export async function saveVehicleToFirestore(vehicle: VehicleItem): Promise<void
     exteriorColor: vehicle.exteriorColor.slice(0, 60),
     images: boundedImages,
     ...(boundedImages[0] ? {imageSrc: boundedImages[0]} : {}),
-    ownerId: user.uid,
-    createdAt: serverTimestamp(),
-    updatedAt: serverTimestamp(),
   };
 
-  if (!payload.imageSrc) {
-    delete (payload as Partial<typeof payload>).imageSrc;
+  if (!baseFields.imageSrc) {
+    delete (baseFields as Partial<typeof baseFields>).imageSrc;
   }
 
   try {
-    await setDoc(doc(db, 'vehicles', id), payload);
+    const docRef = doc(db, 'vehicles', id);
+    const existing = await getDoc(docRef);
+    if (existing.exists()) {
+      const existingData = existing.data() as {ownerId?: string; createdAt?: unknown};
+      await updateDoc(docRef, {
+        ...baseFields,
+        ownerId: existingData.ownerId || user.uid,
+        createdAt: existingData.createdAt || serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      await setDoc(docRef, {
+        ...baseFields,
+        ownerId: user.uid,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
   } catch (error) {
-    handleFirestoreError(error, OperationType.CREATE, path);
+    handleFirestoreError(error, OperationType.WRITE, path);
   }
 }
 
@@ -165,7 +179,7 @@ export async function saveSparePartToFirestore(part: SparePartItem): Promise<voi
   const boundedImage =
     part.imageSrc && part.imageSrc.length <= 345000 ? part.imageSrc : undefined;
 
-  const payload = {
+  const baseFields = {
     ...part,
     id,
     brand: part.brand.slice(0, 60),
@@ -176,19 +190,33 @@ export async function saveSparePartToFirestore(part: SparePartItem): Promise<voi
     hsCode: part.hsCode.slice(0, 24),
     specs: part.specs.slice(0, 600),
     ...(boundedImage ? {imageSrc: boundedImage} : {}),
-    ownerId: user.uid,
-    createdAt: serverTimestamp(),
-    updatedAt: serverTimestamp(),
   };
 
   if (!boundedImage) {
-    delete (payload as Partial<typeof payload>).imageSrc;
+    delete (baseFields as Partial<typeof baseFields>).imageSrc;
   }
 
   try {
-    await setDoc(doc(db, 'spareParts', id), payload);
+    const docRef = doc(db, 'spareParts', id);
+    const existing = await getDoc(docRef);
+    if (existing.exists()) {
+      const existingData = existing.data() as {ownerId?: string; createdAt?: unknown};
+      await updateDoc(docRef, {
+        ...baseFields,
+        ownerId: existingData.ownerId || user.uid,
+        createdAt: existingData.createdAt || serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      await setDoc(docRef, {
+        ...baseFields,
+        ownerId: user.uid,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
   } catch (error) {
-    handleFirestoreError(error, OperationType.CREATE, path);
+    handleFirestoreError(error, OperationType.WRITE, path);
   }
 }
 
@@ -626,6 +654,103 @@ export async function adminUpdateShipmentStatus(
     });
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function adminUpdateShipmentDetails(params: {
+  trackingCode: string;
+  status: ShipmentStatus;
+  vesselName?: string;
+  billOfLading?: string;
+  etaDate?: string;
+}): Promise<void> {
+  const id = sanitizeId(params.trackingCode);
+  const path = `shipments/${id}`;
+  try {
+    const patch: Record<string, unknown> = {
+      status: params.status,
+      milestoneStep: STATUS_TO_STEP[params.status],
+      updatedAt: serverTimestamp(),
+    };
+    if (typeof params.vesselName === 'string' && params.vesselName.trim()) {
+      patch.vesselName = params.vesselName.trim().slice(0, 80);
+    }
+    if (typeof params.billOfLading === 'string' && params.billOfLading.trim()) {
+      patch.billOfLading = params.billOfLading.trim().toUpperCase().slice(0, 64);
+    }
+    if (typeof params.etaDate === 'string' && params.etaDate.trim().length >= 2) {
+      patch.etaDate = params.etaDate.trim().slice(0, 40);
+    }
+    await updateDoc(doc(db, 'shipments', id), patch);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function voidVerifiableDocumentInFirestore(docNumber: string): Promise<void> {
+  const id = sanitizeId(docNumber);
+  try {
+    await updateDoc(doc(db, 'verifiableDocuments', id), {
+      status: 'Voided',
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `verifiableDocuments/${id}`);
+  }
+}
+
+export interface FirestoreAdminRecord {
+  uid: string;
+  email: string;
+}
+
+export function subscribeAdmins(
+  onData: (admins: FirestoreAdminRecord[]) => void,
+  onPermissionError?: (err: Error) => void
+) {
+  const q = query(collection(db, 'admins'));
+  return onSnapshot(
+    q,
+    (snap) => {
+      const list: FirestoreAdminRecord[] = [];
+      snap.forEach((d) => {
+        const data = d.data() as {uid?: string; email?: string};
+        if (data?.uid && data?.email) {
+          list.push({uid: data.uid, email: data.email});
+        }
+      });
+      onData(list);
+    },
+    (error) => {
+      try {
+        handleFirestoreError(error, OperationType.LIST, 'admins');
+      } catch (e) {
+        if (onPermissionError && e instanceof Error) onPermissionError(e);
+      }
+    }
+  );
+}
+
+export async function addAdminToFirestore(uid: string, email: string): Promise<void> {
+  const cleanUid = sanitizeId(uid);
+  const cleanEmail = email.trim().toLowerCase().slice(0, 180);
+  try {
+    await setDoc(doc(db, 'admins', cleanUid), {
+      uid: cleanUid,
+      email: cleanEmail,
+      createdAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, `admins/${cleanUid}`);
+  }
+}
+
+export async function removeAdminFromFirestore(uid: string): Promise<void> {
+  const cleanUid = sanitizeId(uid);
+  try {
+    await deleteDoc(doc(db, 'admins', cleanUid));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `admins/${cleanUid}`);
   }
 }
 
