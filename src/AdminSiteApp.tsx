@@ -4,6 +4,7 @@ import {doc, getDoc} from 'firebase/firestore';
 import {Check} from 'lucide-react';
 import {AdminBackendPage} from './components/AdminBackendPage';
 import {InventoryManagerModal} from './components/InventoryManagerModal';
+import {OfflineIndicator} from './components/OfflineIndicator';
 import {SparePartManagerModal} from './components/SparePartManagerModal';
 import {SPARE_PARTS_INVENTORY, VEHICLE_INVENTORY} from './data/inventory';
 import {
@@ -20,7 +21,7 @@ import {
   VehicleItem,
   VerifiableDocumentRecord,
 } from './types/catalog';
-import {postAdminAuditEvent} from './utils/adminApi';
+import {fetchPublicCompanySettings, postAdminAuditEvent} from './utils/adminApi';
 import {
   FirestoreAdminRecord,
   PersistedExportOrder,
@@ -57,6 +58,30 @@ export default function AdminSiteApp() {
   const [partModalOpen, setPartModalOpen] = useState(false);
   const [editingPart, setEditingPart] = useState<SparePartItem | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [adminDarkTheme, setAdminDarkTheme] = useState(false);
+
+  useEffect(() => {
+    const syncTheme = async () => {
+      const settings = await fetchPublicCompanySettings(true);
+      if (settings?.storefront) {
+        const nextDark = Boolean(settings.storefront.adminDarkTheme);
+        setAdminDarkTheme(nextDark);
+        document.documentElement.classList.toggle('dark', nextDark);
+      }
+    };
+    void syncTheme();
+    const timer = window.setInterval(() => void syncTheme(), 10000);
+    const onFocus = () => void syncTheme();
+    window.addEventListener('focus', onFocus);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('focus', onFocus);
+    };
+  }, []);
+
+  useEffect(() => {
+    document.documentElement.classList.toggle('dark', adminDarkTheme);
+  }, [adminDarkTheme]);
 
   const cloudVehicleIds = useMemo(() => new Set(cloudVehicles.map((v) => v.id)), [cloudVehicles]);
   const cloudPartIds = useMemo(() => new Set(cloudParts.map((p) => p.id)), [cloudParts]);
@@ -241,6 +266,8 @@ export default function AdminSiteApp() {
           setPartModalOpen(true);
         }}
         onShowToast={showToast}
+        adminDarkTheme={adminDarkTheme}
+        onAdminDarkThemeChange={setAdminDarkTheme}
       />
 
       <InventoryManagerModal
@@ -279,6 +306,7 @@ export default function AdminSiteApp() {
           <span>{toastMessage}</span>
         </div>
       )}
+      <OfflineIndicator />
     </>
   );
 }

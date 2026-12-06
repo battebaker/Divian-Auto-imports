@@ -8,6 +8,11 @@ export interface AdminTeamMember {
   addedBy: string;
 }
 
+export interface TrustPillar {
+  title: string;
+  description: string;
+}
+
 export interface StorefrontControls {
   announcementEnabled: boolean;
   announcementText: string;
@@ -15,7 +20,13 @@ export interface StorefrontControls {
   heroKicker: string;
   heroHeadline: string;
   heroSubheadline: string;
+  heroCtaLabel: string;
   heroImageUrl: string;
+  featuredSectionTitle: string;
+  whyChooseTitle: string;
+  whyChoosePillars: TrustPillar[];
+  footerTagline: string;
+  showContactDock: boolean;
   spotlightVehicleIds: string[];
   hiddenVehicleIds: string[];
   hiddenPartIds: string[];
@@ -26,7 +37,27 @@ export interface StorefrontControls {
   requestsEnabled: boolean;
   maintenanceMode: boolean;
   maintenanceMessage: string;
+  adminDarkTheme: boolean;
 }
+
+export const DEFAULT_WHY_CHOOSE_PILLARS: TrustPillar[] = [
+  {
+    title: 'Direct Auction Access',
+    description: 'Verified Grade 4+ inventory inspected directly across USS, TAA & HAA Japan hubs.',
+  },
+  {
+    title: 'Verified QR Documents',
+    description: 'Every Proforma Invoice & Payment Receipt carries a tamper-proof SHA-256 QR seal.',
+  },
+  {
+    title: 'Global Ro-Ro & Container',
+    description: 'Weekly vessel sailings from Yokohama, Kobe & Osaka to Africa, Caribbean & Oceania.',
+  },
+  {
+    title: 'Genuine OEM Parts',
+    description: 'Dealer-boxed mechanical, body & hybrid components dispatched worldwide with VIN matching.',
+  },
+];
 
 export const DEFAULT_STOREFRONT_CONTROLS: StorefrontControls = {
   announcementEnabled: false,
@@ -37,7 +68,14 @@ export const DEFAULT_STOREFRONT_CONTROLS: StorefrontControls = {
   heroHeadline: 'Japanese Used Vehicles, Performance Imports & OEM Spare Parts.',
   heroSubheadline:
     'Browse verified Grade 4+ stock ready at Japanese export terminals—from JDM classics and 4x4 SUVs to late-model AMG, BMW, and Range Rover imports—plus genuine factory spare parts.',
-  heroImageUrl: '/src/assets/images/hero_yokohama_export_1796391236349.jpg',
+  heroCtaLabel: 'Browse Inventory',
+  heroImageUrl: '/src/assets/images/hero_studio_performance_car_1796512868384.jpg',
+  featuredSectionTitle: 'Featured Port Inventory',
+  whyChooseTitle: 'Why Choose Divian Auto Imports',
+  whyChoosePillars: DEFAULT_WHY_CHOOSE_PILLARS,
+  footerTagline:
+    'Direct Japanese export stock, pre-shipment inspections, and genuine OEM spare parts shipped worldwide.',
+  showContactDock: true,
   spotlightVehicleIds: ['veh-wrangler-rubicon-white', 'veh-mb-glc43-coupe', 'veh-bnr32-gtr'],
   hiddenVehicleIds: [],
   hiddenPartIds: [],
@@ -49,6 +87,7 @@ export const DEFAULT_STOREFRONT_CONTROLS: StorefrontControls = {
   maintenanceMode: false,
   maintenanceMessage:
     'Divian Auto Imports is currently updating port vessel schedules and vehicle allocations. Please check back shortly or contact our Yokohama desk directly.',
+  adminDarkTheme: false,
 };
 
 export interface CompanyWireSettings {
@@ -56,6 +95,7 @@ export interface CompanyWireSettings {
   legalEntity: string;
   yardAddress: string;
   whatsappNumber: string;
+  contactEmail: string;
   bankName: string;
   swiftCode: string;
   accountName: string;
@@ -257,4 +297,49 @@ export async function downloadAdminCsvReport(params: {
   link.click();
   link.remove();
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+export interface DetectedVehicleSpecs {
+  make: string;
+  model: string;
+  trim: string;
+  year: number;
+  chassisCode: string;
+  mileageKm: number;
+  category: '4x4 & SUV' | 'Luxury & Executive' | 'Performance' | 'Commercial' | 'Kei & Compact';
+  steering: 'RHD' | 'LHD';
+  exteriorColor: string;
+  overallGrade: '5.0' | '4.5' | '4.0' | '3.5' | '3.0' | 'R';
+  engineCode: string;
+  displacementCc: number;
+  fuel: 'Petrol' | 'Petrol Turbo' | 'Diesel' | 'Diesel Turbo' | 'Hybrid' | 'Diesel Plug-in Hybrid' | 'Electric';
+  aspiration: 'Naturally Aspirated' | 'Single Turbo' | 'Twin Turbo' | 'Supercharged' | 'Dual-Motor AWD';
+  horsepowerPs: number;
+  torqueNm: number;
+  transmission: string;
+  drivetrain: string;
+  lengthMm: number;
+  widthMm: number;
+  heightMm: number;
+  curbWeightKg: number;
+  confidenceNote?: string;
+}
+
+export async function identifyVehicleFromImages(
+  images: Array<{mimeType: string; dataBase64: string}>
+): Promise<DetectedVehicleSpecs> {
+  const headers = await getBearerHeaders();
+  const resp = await fetch('/api/admin/identify-vehicle', {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({images}),
+  });
+  const data = (await resp.json().catch(() => ({}))) as {
+    vehicle?: DetectedVehicleSpecs;
+    error?: string;
+  };
+  if (!resp.ok || !data.vehicle) {
+    throw new Error(data.error || 'Unable to identify vehicle from uploaded photo.');
+  }
+  return data.vehicle;
 }

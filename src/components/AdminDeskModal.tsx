@@ -11,13 +11,9 @@ import {formatMoney} from '../data/inventory';
 import {
   CurrencyCode,
   ShipmentRecord,
-  ShipmentStatus,
   VerifiableDocumentRecord,
 } from '../types/catalog';
 import {
-  adminUpdateRequestStatus,
-  adminUpdateShipmentStatus,
-  issueOfficialReceiptInFirestore,
   PersistedExportOrder,
   PersistedSourcingRequest,
 } from '../utils/firestoreService';
@@ -29,7 +25,6 @@ import {
 interface AdminDeskModalProps {
   isOpen: boolean;
   user: User | null;
-  isAdmin: boolean;
   currency: CurrencyCode;
   requests: PersistedSourcingRequest[];
   orders: PersistedExportOrder[];
@@ -42,25 +37,9 @@ interface AdminDeskModalProps {
   onVerifyDocument: (docNumber: string) => void;
 }
 
-const SHIPMENT_STATUS_OPTIONS: ShipmentStatus[] = [
-  'Order Confirmed',
-  'JEVIC & Deregistration',
-  'Loaded on Vessel',
-  'In Transit',
-  'Arrived at Destination Port',
-];
-
-const REQUEST_STATUS_OPTIONS: PersistedSourcingRequest['status'][] = [
-  'Submitted',
-  'Shortlisting',
-  'Completed',
-  'Cancelled',
-];
-
 export const AdminDeskModal: React.FC<AdminDeskModalProps> = ({
   isOpen,
   user,
-  isAdmin,
   currency,
   requests,
   orders,
@@ -76,11 +55,6 @@ export const AdminDeskModal: React.FC<AdminDeskModalProps> = ({
     'shipments' | 'orders' | 'documents' | 'requests'
   >('orders');
   const [authError, setAuthError] = useState('');
-  const [busyId, setBusyId] = useState<string | null>(null);
-  const [receiptTargetOrder, setReceiptTargetOrder] = useState<string | null>(null);
-  const [paymentMethodInput, setPaymentMethodInput] = useState('Telegraphic Transfer (T/T)');
-  const [paymentRefInput, setPaymentRefInput] = useState('');
-  const [receiptError, setReceiptError] = useState('');
 
   if (!isOpen) return null;
 
@@ -90,76 +64,6 @@ export const AdminDeskModal: React.FC<AdminDeskModalProps> = ({
       await onSignIn();
     } catch (err) {
       setAuthError(err instanceof Error ? err.message : 'Google sign-in failed.');
-    }
-  };
-
-  const handleShipmentStatusChange = async (code: string, nextStatus: ShipmentStatus) => {
-    setBusyId(code);
-    try {
-      await adminUpdateShipmentStatus(code, nextStatus);
-    } finally {
-      setBusyId(null);
-    }
-  };
-
-  const handleRequestStatusChange = async (
-    refId: string,
-    nextStatus: PersistedSourcingRequest['status']
-  ) => {
-    setBusyId(refId);
-    try {
-      await adminUpdateRequestStatus(refId, nextStatus);
-    } finally {
-      setBusyId(null);
-    }
-  };
-
-  const handleIssueReceipt = async (order: PersistedExportOrder) => {
-    if (!paymentRefInput.trim()) {
-      setReceiptError('Enter the bank T/T wire or remittance reference number.');
-      return;
-    }
-    setReceiptError('');
-    setBusyId(order.orderNumber);
-    try {
-      const receipt = await issueOfficialReceiptInFirestore({
-        order,
-        paymentMethod: paymentMethodInput,
-        paymentRef: paymentRefInput,
-        currency,
-      });
-      setReceiptTargetOrder(null);
-      setPaymentRefInput('');
-      await printProformaInvoice({
-        invoiceNumber: receipt.docNumber,
-        orderNumber: order.orderNumber,
-        docType: 'Official Payment Receipt',
-        status: 'Paid & Settled',
-        issuedDate: receipt.issuedAt,
-        consigneeName: order.consigneeName,
-        consigneeEmail: order.consigneeEmail,
-        consigneePhone: order.consigneePhone,
-        consigneeAddress: order.consigneeAddress,
-        portLabel: order.portName,
-        shippingMethod: order.shippingMethod,
-        currency,
-        rows: order.items.map((i) => ({
-          description: i.title,
-          code: `Order ${order.orderNumber} · ${i.kind.toUpperCase()}`,
-          qty: i.qty,
-          unitUsd: Math.round(i.usd / Math.max(1, i.qty)),
-          totalUsd: i.usd,
-        })),
-        freightUsd: 0,
-        totalUsd: order.totalUsd,
-        paymentMethod: receipt.paymentMethod,
-        paymentRef: receipt.paymentRef,
-        verificationHash: receipt.verificationHash,
-      });
-    } catch (err) {
-      setReceiptError(err instanceof Error ? err.message : 'Unable to issue official receipt.');
-    } finally {
-      setBusyId(null);
     }
   };
 
@@ -225,7 +129,7 @@ export const AdminDeskModal: React.FC<AdminDeskModalProps> = ({
         <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#E4E4E0] px-6 py-4">
           <div>
             <p className="font-mono text-xs text-[#5A606A]">
-              {isAdmin ? 'Export Desk Admin Console' : 'Buyer Account & Verifiable Document Portal'}
+              Buyer Account &amp; Verifiable Document Portal
             </p>
             <h2 id="desk-modal-title" className="font-display text-xl font-bold text-[#141619]">
               {user ? user.displayName || user.email : 'Sign In to Divian Auto Imports'}
@@ -283,27 +187,17 @@ export const AdminDeskModal: React.FC<AdminDeskModalProps> = ({
             </div>
           ) : (
             <>
-              {/* Account Summary + Admin Quick Actions */}
+              {/* Account Summary */}
               <div className="flex flex-wrap items-center justify-between gap-4 rounded-md border border-[#E4E4E0] bg-[#F7F7F5] p-4">
                 <div>
                   <p className="font-mono text-xs text-[#5A606A]">
-                    Signed in as {user.email} · {isAdmin ? 'Admin Access Verified' : 'Buyer Account'}
+                    Signed in as {user.email} · Buyer Portal
                   </p>
                   <p className="mt-0.5 text-xs text-[#5A606A]">
                     Active records: {orders.length} orders · {verifiableDocs.length} invoices/receipts ·{' '}
                     {shipments.length} shipments · {requests.length} requests
                   </p>
                 </div>
-
-                {isAdmin && (
-                  <a
-                    href="/admin"
-                    className="inline-flex h-9 items-center gap-1.5 rounded-md bg-[#C83228] px-3.5 text-xs font-semibold text-white hover:bg-[#AE2920] transition-colors"
-                  >
-                    <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>Open Separate Admin Site</span>
-                  </a>
-                )}
               </div>
 
               {/* Tabs */}
@@ -331,7 +225,7 @@ export const AdminDeskModal: React.FC<AdminDeskModalProps> = ({
                 ))}
               </div>
 
-              {/* Orders & Official Receipt Issuance */}
+              {/* Orders & Receipts */}
               {activeTab === 'orders' && (
                 <div className="space-y-3">
                   {orders.length === 0 ? (
@@ -346,7 +240,6 @@ export const AdminDeskModal: React.FC<AdminDeskModalProps> = ({
                       const receiptDoc = verifiableDocs.find(
                         (d) => d.docNumber === `RCT-${ord.orderNumber}`
                       );
-                      const isIssuingHere = receiptTargetOrder === ord.orderNumber;
 
                       return (
                         <div
@@ -386,7 +279,7 @@ export const AdminDeskModal: React.FC<AdminDeskModalProps> = ({
                               <span>Print Proforma PDF</span>
                             </button>
 
-                            {receiptDoc ? (
+                            {receiptDoc && (
                               <>
                                 <button
                                   type="button"
@@ -413,59 +306,8 @@ export const AdminDeskModal: React.FC<AdminDeskModalProps> = ({
                                   Verify Receipt
                                 </button>
                               </>
-                            ) : isAdmin ? (
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setReceiptTargetOrder(isIssuingHere ? null : ord.orderNumber);
-                                  setReceiptError('');
-                                }}
-                                className="inline-flex h-8 items-center gap-1.5 rounded bg-[#141619] px-3 text-xs font-semibold text-white hover:bg-[#C83228] cursor-pointer"
-                              >
-                                <FileCheck2 className="h-3.5 w-3.5" aria-hidden="true" />
-                                <span>
-                                  {isIssuingHere ? 'Cancel Receipt' : 'Issue Official Receipt'}
-                                </span>
-                              </button>
-                            ) : null}
+                            )}
                           </div>
-
-                          {isAdmin && isIssuingHere && (
-                            <div className="rounded border border-[#E4E4E0] bg-[#F7F7F5] p-3 space-y-2.5">
-                              <p className="text-xs font-semibold text-[#141619]">
-                                Confirm Payment Settlement &amp; Issue Verifiable Receipt (RCT-{ord.orderNumber})
-                              </p>
-                              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                                <input
-                                  type="text"
-                                  value={paymentMethodInput}
-                                  onChange={(e) => setPaymentMethodInput(e.target.value)}
-                                  placeholder="Payment method (e.g. Telegraphic Transfer T/T)"
-                                  className="h-9 rounded border border-[#E4E4E0] bg-white px-2.5 text-xs"
-                                />
-                                <input
-                                  type="text"
-                                  value={paymentRefInput}
-                                  onChange={(e) => setPaymentRefInput(e.target.value)}
-                                  placeholder="Bank wire ref (e.g. MUFG-TT-88412)"
-                                  className="h-9 rounded border border-[#E4E4E0] bg-white px-2.5 font-mono text-xs uppercase"
-                                />
-                              </div>
-                              {receiptError && (
-                                <p className="text-xs font-medium text-[#C83228]">{receiptError}</p>
-                              )}
-                              <button
-                                type="button"
-                                disabled={busyId === ord.orderNumber}
-                                onClick={() => void handleIssueReceipt(ord)}
-                                className="h-9 rounded bg-emerald-700 px-4 text-xs font-semibold text-white hover:bg-emerald-800 cursor-pointer"
-                              >
-                                {busyId === ord.orderNumber
-                                  ? 'Signing & Saving Receipt...'
-                                  : 'Confirm Settlement & Print Official Receipt'}
-                              </button>
-                            </div>
-                          )}
                         </div>
                       );
                     })
@@ -577,31 +419,9 @@ export const AdminDeskModal: React.FC<AdminDeskModalProps> = ({
                         </div>
 
                         <div className="flex items-center gap-2">
-                          {isAdmin ? (
-                            <select
-                              aria-label={`Update status for ${s.trackingCode}`}
-                              value={s.status}
-                              disabled={busyId === s.trackingCode}
-                              onChange={(e) =>
-                                void handleShipmentStatusChange(
-                                  s.trackingCode,
-                                  e.target.value as ShipmentStatus
-                                )
-                              }
-                              className="h-9 rounded border border-[#E4E4E0] bg-[#F7F7F5] px-2.5 text-xs font-medium text-[#141619]"
-                            >
-                              {SHIPMENT_STATUS_OPTIONS.map((st) => (
-                                <option key={st} value={st}>
-                                  {st}
-                                </option>
-                              ))}
-                            </select>
-                          ) : (
-                            <span className="font-mono text-xs font-medium text-[#141619]">
-                              {s.status}
-                            </span>
-                          )}
-
+                          <span className="font-mono text-xs font-medium text-[#141619]">
+                            {s.status}
+                          </span>
                           <button
                             type="button"
                             onClick={() => {
@@ -643,31 +463,9 @@ export const AdminDeskModal: React.FC<AdminDeskModalProps> = ({
                             Code: {req.chassisOrOem} · Cap {formatMoney(req.budgetUsd, currency)}
                           </p>
                         </div>
-
-                        {isAdmin ? (
-                          <select
-                            aria-label={`Update status for ${req.referenceId}`}
-                            value={req.status}
-                            disabled={busyId === req.referenceId}
-                            onChange={(e) =>
-                              void handleRequestStatusChange(
-                                req.referenceId,
-                                e.target.value as PersistedSourcingRequest['status']
-                              )
-                            }
-                            className="h-9 rounded border border-[#E4E4E0] bg-[#F7F7F5] px-2.5 text-xs font-medium text-[#141619]"
-                          >
-                            {REQUEST_STATUS_OPTIONS.map((st) => (
-                              <option key={st} value={st}>
-                                {st}
-                              </option>
-                            ))}
-                          </select>
-                        ) : (
-                          <span className="font-mono text-xs font-medium text-[#141619]">
-                            {req.status}
-                          </span>
-                        )}
+                        <span className="font-mono text-xs font-medium text-[#141619]">
+                          {req.status}
+                        </span>
                       </div>
                     ))
                   )}

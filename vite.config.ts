@@ -12,7 +12,16 @@ export default defineConfig(() => {
       tailwindcss(),
       VitePWA({
         registerType: 'autoUpdate',
-        includeAssets: ['apple-touch-icon.png', 'icon.svg'],
+        includeAssets: [
+          'favicon.ico',
+          'apple-touch-icon.png',
+          'icon.svg',
+          'admin-apple-touch-icon.png',
+          'admin-pwa-192x192.png',
+          'admin-pwa-512x512.png',
+          'admin-pwa-maskable-512x512.png',
+          'admin.webmanifest',
+        ],
         manifest: {
           id: '/',
           name: 'Divian Auto Imports',
@@ -46,10 +55,24 @@ export default defineConfig(() => {
           ],
         },
         workbox: {
-          globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
+          globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2,webmanifest}'],
           maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
           navigateFallbackDenylist: [/^\/api\//, /^\/uploads\//, /^\/admin/],
           runtimeCaching: [
+            {
+              urlPattern: ({url}) => url.pathname === '/admin' || url.pathname.startsWith('/admin/'),
+              handler: 'NetworkFirst',
+              options: {
+                cacheName: 'admin-shell-cache',
+                expiration: {
+                  maxEntries: 5,
+                  maxAgeSeconds: 60 * 60 * 24 * 7,
+                },
+                cacheableResponse: {
+                  statuses: [0, 200],
+                },
+              },
+            },
             {
               urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
               handler: 'CacheFirst',
@@ -99,6 +122,33 @@ export default defineConfig(() => {
           type: 'module',
         },
       }),
+      {
+        name: 'admin-manifest-override',
+        enforce: 'post',
+        transformIndexHtml: {
+          order: 'post',
+          handler(html) {
+            if (!html.includes('id="admin-root"')) {
+              return html;
+            }
+            const stripped = html.replace(/<link\s+rel=["']manifest["'][^>]*>/gi, '');
+            return stripped.replace(
+              '</head>',
+              '  <link rel="manifest" href="/admin.webmanifest" />\n  </head>'
+            );
+          },
+        },
+        generateBundle(_options, bundle) {
+          const adminAsset = bundle['admin.html'];
+          if (adminAsset && adminAsset.type === 'asset' && typeof adminAsset.source === 'string') {
+            const stripped = adminAsset.source.replace(/<link\s+rel=["']manifest["'][^>]*>/gi, '');
+            adminAsset.source = stripped.replace(
+              '</head>',
+              '<link rel="manifest" href="/admin.webmanifest" /></head>'
+            );
+          }
+        },
+      },
       // Copies src/assets into dist/ so root-relative URLs like
       // "/src/assets/images/..." (e.g. generate_image output) still resolve
       // in production builds. Do not remove.

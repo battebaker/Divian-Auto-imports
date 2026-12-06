@@ -1,11 +1,9 @@
 import React, {useEffect, useMemo, useRef, useState} from 'react';
 import {onAuthStateChanged, User} from 'firebase/auth';
-import {doc, getDoc} from 'firebase/firestore';
-import {ArrowUp, Check, ExternalLink} from 'lucide-react';
-import {AdminDeskModal} from './components/AdminDeskModal';
+import {ArrowUp, Check, Mail, MessageCircle} from 'lucide-react';
 import {CarsPage} from './components/CarsPage';
 import {ExportBagDrawer} from './components/ExportBagDrawer';
-import {HomePage} from './components/HomePage';
+import {HomeCarSearchPayload, HomePage} from './components/HomePage';
 import {ItemDetailModal} from './components/ItemDetailModal';
 import {LogisticsPage} from './components/LogisticsPage';
 import {Navbar} from './components/Navbar';
@@ -14,38 +12,27 @@ import {PWAInstallButton} from './components/PWAInstallButton';
 import {RequestPage} from './components/RequestPage';
 import {SparePartsPage} from './components/SparePartsPage';
 import {SPARE_PARTS_INVENTORY, VEHICLE_INVENTORY} from './data/inventory';
-import {
-  auth,
-  BOOTSTRAPPED_ADMIN_EMAIL,
-  db,
-  signInWithGooglePopup,
-  signOutFirebase,
-} from './firebase';
+import {auth, signInWithGooglePopup} from './firebase';
 import {
   AppPage,
   CartEntry,
   CatalogItem,
   CurrencyCode,
-  ShipmentRecord,
   SparePartItem,
   VehicleItem,
-  VerifiableDocumentRecord,
 } from './types/catalog';
 import {
   DEFAULT_STOREFRONT_CONTROLS,
   fetchPublicCompanySettings,
   StorefrontControls,
 } from './utils/adminApi';
+import {subscribeSpareParts, subscribeVehicles} from './utils/firestoreService';
 import {
-  PersistedExportOrder,
-  PersistedSourcingRequest,
-  subscribeAuthorizedOrders,
-  subscribeAuthorizedRequests,
-  subscribeAuthorizedShipments,
-  subscribeAuthorizedVerifiableDocs,
-  subscribeSpareParts,
-  subscribeVehicles,
-} from './utils/firestoreService';
+  buildGmailInquiryUrl,
+  buildWhatsAppInquiryUrl,
+  EXPORT_DESK_EMAIL,
+  EXPORT_DESK_WHATSAPP_NUMBER,
+} from './utils/proformaExport';
 
 const PAGE_TO_HASH: Record<AppPage, string> = {
   home: '#/',
@@ -90,7 +77,11 @@ export default function App() {
   const [cloudVehicles, setCloudVehicles] = useState<VehicleItem[]>([]);
   const [cloudParts, setCloudParts] = useState<SparePartItem[]>([]);
   const [storefront, setStorefront] = useState<StorefrontControls>(DEFAULT_STOREFRONT_CONTROLS);
-  const [whatsappNumber, setWhatsappNumber] = useState('81455001920');
+  const [whatsappNumber, setWhatsappNumber] = useState(EXPORT_DESK_WHATSAPP_NUMBER);
+  const [contactEmail, setContactEmail] = useState(EXPORT_DESK_EMAIL);
+  const [yardAddress, setYardAddress] = useState(
+    'Daikoku Pier Yard, Tsurumi-ku, Yokohama 230-0054, Japan'
+  );
 
   const [activePage, setActivePage] = useState<AppPage>(initialHash.page);
   const [currency, setCurrency] = useState<CurrencyCode>('USD');
@@ -98,30 +89,30 @@ export default function App() {
   const [selectedPortId, setSelectedPortId] = useState<string>('mombasa');
   const [trackingCodeFocus, setTrackingCodeFocus] = useState<string>(initialHash.trackCode);
   const [verifyDocFocus, setVerifyDocFocus] = useState<string>(initialHash.verifyDocCode);
+  const [carSearchTransfer, setCarSearchTransfer] = useState<
+    (HomeCarSearchPayload & {nonce: number}) | null
+  >(null);
+  const [partSearchTransfer, setPartSearchTransfer] = useState<
+    {query: string; nonce: number} | null
+  >(null);
 
   const [user, setUser] = useState<User | null>(null);
-  const [isAdmin, setIsAdmin] = useState(false);
-  const [persistedRequests, setPersistedRequests] = useState<PersistedSourcingRequest[]>([]);
-  const [persistedOrders, setPersistedOrders] = useState<PersistedExportOrder[]>([]);
-  const [persistedShipments, setPersistedShipments] = useState<ShipmentRecord[]>([]);
-  const [persistedVerifiableDocs, setPersistedVerifiableDocs] = useState<
-    VerifiableDocumentRecord[]
-  >([]);
-
   const [activeItem, setActiveItem] = useState<CatalogItem | null>(null);
   const [modalList, setModalList] = useState<CatalogItem[]>([]);
-  const [deskModalOpen, setDeskModalOpen] = useState(false);
   const [bagOpen, setBagOpen] = useState(false);
   const [bagEntries, setBagEntries] = useState<CartEntry[]>([]);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [showScrollTop, setShowScrollTop] = useState(false);
 
-  // Sync live Admin Storefront Controls from Express Backend
+  // Sync live Storefront Controls & WhatsApp/Gmail Contact Details from Express Backend
   useEffect(() => {
     const syncStorefront = async () => {
       const settings = await fetchPublicCompanySettings(true);
       if (!settings) return;
-      setWhatsappNumber(settings.whatsappNumber || '81455001920');
+      setWhatsappNumber(settings.whatsappNumber || EXPORT_DESK_WHATSAPP_NUMBER);
+      setContactEmail(settings.contactEmail || EXPORT_DESK_EMAIL);
+      if (settings.yardAddress) setYardAddress(settings.yardAddress);
+
       const nextStorefront = {
         ...DEFAULT_STOREFRONT_CONTROLS,
         ...(settings.storefront || {}),
@@ -187,51 +178,11 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    const unsubAuth = onAuthStateChanged(auth, async (nextUser) => {
+    const unsubAuth = onAuthStateChanged(auth, (nextUser) => {
       setUser(nextUser);
-      if (!nextUser || !nextUser.emailVerified) {
-        setIsAdmin(false);
-        return;
-      }
-      if (nextUser.email === BOOTSTRAPPED_ADMIN_EMAIL) {
-        setIsAdmin(true);
-        return;
-      }
-      try {
-        const adminDoc = await getDoc(doc(db, 'admins', nextUser.uid));
-        setIsAdmin(adminDoc.exists());
-      } catch {
-        setIsAdmin(false);
-      }
     });
     return () => unsubAuth();
   }, []);
-
-  useEffect(() => {
-    if (!user || !user.emailVerified) {
-      setPersistedRequests([]);
-      setPersistedOrders([]);
-      setPersistedShipments([]);
-      setPersistedVerifiableDocs([]);
-      return;
-    }
-
-    const unsubReq = subscribeAuthorizedRequests(user.uid, isAdmin, setPersistedRequests);
-    const unsubOrd = subscribeAuthorizedOrders(user.uid, isAdmin, setPersistedOrders);
-    const unsubShip = subscribeAuthorizedShipments(user.uid, isAdmin, setPersistedShipments);
-    const unsubDocs = subscribeAuthorizedVerifiableDocs(
-      user.uid,
-      isAdmin,
-      setPersistedVerifiableDocs
-    );
-
-    return () => {
-      unsubReq();
-      unsubOrd();
-      unsubShip();
-      unsubDocs();
-    };
-  }, [user, isAdmin]);
 
   useEffect(() => {
     const onHashChange = () => {
@@ -263,6 +214,16 @@ export default function App() {
     window.scrollTo({top: 0, behavior: 'smooth'});
   };
 
+  const handleHomeCarSearch = (filters: HomeCarSearchPayload) => {
+    setCarSearchTransfer({...filters, nonce: Date.now()});
+    navigateToPage('cars');
+  };
+
+  const handleHomePartSearch = (query: string) => {
+    setPartSearchTransfer({query, nonce: Date.now()});
+    navigateToPage('spare-parts');
+  };
+
   const navigateToTrackCode = (code: string) => {
     setVerifyDocFocus('');
     setTrackingCodeFocus(code);
@@ -291,11 +252,6 @@ export default function App() {
   const handleSignIn = async () => {
     const cred = await signInWithGooglePopup();
     showToast(`Signed in as ${cred.user.displayName || cred.user.email}`);
-  };
-
-  const handleSignOut = async () => {
-    await signOutFirebase();
-    showToast('Signed out of Divian Auto Imports');
   };
 
   const handleAddVehicle = (vehicle: VehicleItem, paymentMode: 'deposit' | 'full') => {
@@ -385,11 +341,21 @@ export default function App() {
         ? 'bg-emerald-800 text-white'
         : 'bg-[#141619] text-white';
 
-  // Storefront Maintenance Pause Controlled by Admin Site
+  const whatsappDirectUrl = buildWhatsAppInquiryUrl(
+    'Hello Divian Auto Imports Yokohama Desk, I would like export details.',
+    whatsappNumber
+  );
+  const gmailDirectUrl = buildGmailInquiryUrl(
+    'Export Inquiry — Divian Auto Imports Japan',
+    'Hello Divian Auto Imports Desk,\n\nI would like to inquire about vehicle / OEM spare parts pricing and CIF shipping.',
+    contactEmail
+  );
+
+  // Storefront Maintenance Pause Controlled by Admin Site (Zero Admin Links on Customer Side)
   if (storefront.maintenanceMode) {
     return (
-      <div className="min-h-screen flex flex-col justify-between bg-[#F7F7F5] text-[#141619] px-4 py-12">
-        <div className="mx-auto max-w-xl my-auto rounded-lg border border-[#E4E4E0] bg-white p-8 text-center space-y-5">
+      <div className="min-h-screen flex flex-col justify-center bg-[#F7F7F5] text-[#141619] px-4 py-12">
+        <div className="mx-auto max-w-xl rounded-lg border border-[#E4E4E0] bg-white p-8 text-center space-y-5">
           <div className="mx-auto h-20 w-48 overflow-hidden">
             <img
               src="/assets/aistudio/1796317162101_b3fb16cf.jpg"
@@ -405,19 +371,24 @@ export default function App() {
           </p>
           <div className="flex flex-wrap justify-center gap-3 pt-2">
             <a
-              href={`https://wa.me/${whatsappNumber}`}
+              href={whatsappDirectUrl}
               target="_blank"
-              rel="noreferrer"
-              className="inline-flex h-10 items-center rounded-md bg-[#141619] px-5 text-xs font-semibold text-white hover:bg-[#C83228]"
+              rel="noopener noreferrer"
+              className="inline-flex h-10 items-center gap-2 rounded-md bg-emerald-700 px-5 text-xs font-semibold text-white hover:bg-emerald-800"
             >
-              Contact Yokohama Export Desk
+              <MessageCircle className="h-4 w-4" aria-hidden="true" />
+              <span>WhatsApp (+{whatsappNumber})</span>
+            </a>
+            <a
+              href={gmailDirectUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex h-10 items-center gap-2 rounded-md bg-[#141619] px-5 text-xs font-semibold text-white hover:bg-[#C83228]"
+            >
+              <Mail className="h-4 w-4" aria-hidden="true" />
+              <span>Gmail ({contactEmail})</span>
             </a>
           </div>
-        </div>
-        <div className="text-center text-xs text-[#5A606A]">
-          <a href="/admin" className="hover:text-[#141619] underline underline-offset-4">
-            Staff Admin Console
-          </a>
         </div>
       </div>
     );
@@ -446,7 +417,11 @@ export default function App() {
             parts={spareParts}
             currency={currency}
             storefront={storefront}
+            whatsappNumber={whatsappNumber}
+            contactEmail={contactEmail}
             onNavigatePage={navigateToPage}
+            onSearchCars={handleHomeCarSearch}
+            onSearchParts={handleHomePartSearch}
             onSelectVehicle={(vehicle, list) => openDetailModal(vehicle, list)}
           />
         )}
@@ -456,6 +431,7 @@ export default function App() {
             <CarsPage
               vehicles={vehicles}
               currency={currency}
+              initialFilterPayload={carSearchTransfer}
               onChangeCurrency={setCurrency}
               onSelectVehicle={(vehicle, visibleVehicles) => openDetailModal(vehicle, visibleVehicles)}
               onHoldVehicle={(vehicle) => handleAddVehicle(vehicle, 'deposit')}
@@ -485,6 +461,7 @@ export default function App() {
             <SparePartsPage
               parts={spareParts}
               currency={currency}
+              initialSearchPayload={partSearchTransfer}
               onChangeCurrency={setCurrency}
               onSelectPart={(part, visibleParts) => openDetailModal(part, visibleParts)}
               onAddPart={(part) => handleAddPart(part, 1)}
@@ -516,7 +493,6 @@ export default function App() {
               selectedPortId={selectedPortId}
               user={user}
               onRequestSignIn={handleSignIn}
-              onOpenAccountDesk={() => setDeskModalOpen(true)}
               onChangeCurrency={setCurrency}
               onChangePortId={setSelectedPortId}
               onNavigatePage={navigateToPage}
@@ -556,7 +532,7 @@ export default function App() {
         )}
       </main>
 
-      {/* Clean Customer Storefront Footer */}
+      {/* Clean Customer Storefront Footer (Zero Admin Links) */}
       <footer className="border-t border-[#E4E4E0] bg-white py-12">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <div className="grid grid-cols-1 gap-8 md:grid-cols-4">
@@ -568,26 +544,38 @@ export default function App() {
                   className="h-full w-full object-cover object-center mix-blend-multiply"
                 />
               </div>
-              <p className="mt-3 max-w-sm text-sm text-[#5A606A]">
-                Licensed Japanese Used Vehicle &amp; Genuine Parts Exporter · Daikoku Pier Yard, Tsurumi-ku,
-                Yokohama 230-0054, Japan.
+              <p className="mt-3 max-w-md text-sm text-[#5A606A]">
+                {storefront.footerTagline ||
+                  'Licensed Japanese Used Vehicle & Genuine Parts Exporter.'}{' '}
+                <span className="block mt-1 font-mono text-xs text-[#5A606A]">{yardAddress}</span>
               </p>
+
+              {/* Direct Customer Support: WhatsApp + Gmail configured by Admin */}
               <div className="mt-4 flex flex-wrap items-center gap-2.5">
-                <button
-                  type="button"
-                  onClick={() => setDeskModalOpen(true)}
-                  className="inline-flex h-9 items-center gap-1.5 rounded-md bg-[#141619] px-3.5 text-xs font-medium text-white hover:bg-[#C83228] transition-colors cursor-pointer"
+                <a
+                  href={whatsappDirectUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex h-9 items-center gap-1.5 rounded-md bg-emerald-700 px-3.5 text-xs font-semibold text-white hover:bg-emerald-800 transition-colors"
                 >
-                  <span>
-                    {user ? `Buyer Portal (${user.email})` : 'Buyer Account Portal'}
-                  </span>
-                </button>
+                  <MessageCircle className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>WhatsApp +{whatsappNumber}</span>
+                </a>
+                <a
+                  href={gmailDirectUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex h-9 items-center gap-1.5 rounded-md border border-[#E4E4E0] bg-[#F7F7F5] px-3.5 text-xs font-semibold text-[#141619] hover:border-[#C83228] hover:text-[#C83228] transition-colors"
+                >
+                  <Mail className="h-3.5 w-3.5 text-[#C83228]" aria-hidden="true" />
+                  <span>{contactEmail}</span>
+                </a>
                 <button
                   type="button"
                   onClick={() => navigateToVerifyDoc('INV-DAI-2026-1042')}
-                  className="inline-flex h-9 items-center rounded-md border border-[#E4E4E0] bg-white px-3 text-xs font-medium text-[#141619] hover:border-[#141619] cursor-pointer"
+                  className="inline-flex h-9 items-center rounded-md border border-[#141619] bg-white px-3.5 text-xs font-semibold text-[#141619] hover:bg-[#141619] hover:text-white transition-colors cursor-pointer"
                 >
-                  Verify Invoice / Receipt
+                  Verify Invoice / Receipt QR
                 </button>
                 <PWAInstallButton variant="subtle" />
               </div>
@@ -657,16 +645,7 @@ export default function App() {
           </div>
           <div className="mt-10 flex flex-col items-start justify-between gap-4 border-t border-[#E4E4E0] pt-6 text-xs text-[#5A606A] sm:flex-row sm:items-center">
             <p>© {new Date().getFullYear()} Divian Auto Imports. All rights reserved.</p>
-            <div className="flex items-center gap-4">
-              <span className="font-mono">JUMVEA Member Export Desk · Yokohama / Kobe</span>
-              <a
-                href="/admin"
-                className="inline-flex items-center gap-1 text-[#5A606A] hover:text-[#141619] underline underline-offset-4"
-              >
-                <span>Staff Admin Site</span>
-                <ExternalLink className="h-3 w-3" aria-hidden="true" />
-              </a>
-            </div>
+            <span className="font-mono">JUMVEA Member Export Desk · Yokohama / Kobe</span>
           </div>
         </div>
       </footer>
@@ -684,22 +663,6 @@ export default function App() {
         positionLabel={
           activeItemIndex >= 0 ? `${activeItemIndex + 1} / ${modalList.length}` : undefined
         }
-      />
-
-      <AdminDeskModal
-        isOpen={deskModalOpen}
-        user={user}
-        isAdmin={isAdmin}
-        currency={currency}
-        requests={persistedRequests}
-        orders={persistedOrders}
-        shipments={persistedShipments}
-        verifiableDocs={persistedVerifiableDocs}
-        onClose={() => setDeskModalOpen(false)}
-        onSignIn={handleSignIn}
-        onSignOut={handleSignOut}
-        onTrackCode={navigateToTrackCode}
-        onVerifyDocument={navigateToVerifyDoc}
       />
 
       <ExportBagDrawer
@@ -733,6 +696,37 @@ export default function App() {
           <ArrowUp className="h-3.5 w-3.5" aria-hidden="true" />
           <span>Top</span>
         </button>
+      )}
+
+      {/* Floating WhatsApp & Gmail Quick Contact Dock (Admin-Controlled Accounts) */}
+      {storefront.showContactDock && !toastMessage && (
+        <div
+          aria-label="Direct Export Desk Contact"
+          className="fixed bottom-5 right-5 z-30 flex items-center gap-2"
+        >
+          <a
+            href={gmailDirectUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label={`Email ${contactEmail} on Gmail`}
+            title={`Gmail: ${contactEmail}`}
+            className="inline-flex h-11 items-center gap-1.5 rounded-full border border-[#E4E4E0] bg-white px-4 text-xs font-semibold text-[#141619] shadow-lg hover:border-[#C83228] hover:text-[#C83228] transition-colors whitespace-nowrap"
+          >
+            <Mail className="h-4 w-4 text-[#C83228]" aria-hidden="true" />
+            <span className="hidden sm:inline">Gmail Desk</span>
+          </a>
+          <a
+            href={whatsappDirectUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label={`Chat on WhatsApp +${whatsappNumber}`}
+            title={`WhatsApp: +${whatsappNumber}`}
+            className="inline-flex h-11 items-center gap-1.5 rounded-full bg-emerald-600 px-4 text-xs font-semibold text-white shadow-lg hover:bg-emerald-700 transition-colors whitespace-nowrap"
+          >
+            <MessageCircle className="h-4 w-4" aria-hidden="true" />
+            <span>WhatsApp</span>
+          </a>
+        </div>
       )}
 
       {/* Non-intrusive Action Feedback Toast */}

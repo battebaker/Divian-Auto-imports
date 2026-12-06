@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
   --font-display: "Archivo", ui-sans-serif, system-ui, sans-serif;
@@ -11,6 +12,11 @@
     font-family: var(--font-sans);
     background-color: #F7F7F5;
     color: #141619;
+  }
+
+  html.dark body {
+    background-color: #09080F;
+    color: #F1F5F9;
   }
 
   h1, h2, h3, .font-display {

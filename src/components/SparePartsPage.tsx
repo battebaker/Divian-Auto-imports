@@ -1,4 +1,4 @@
-import React, {useMemo, useState} from 'react';
+import React, {useEffect, useMemo, useState} from 'react';
 import {ArrowRight, RotateCcw, Search} from 'lucide-react';
 import {formatMoney} from '../data/inventory';
 import {
@@ -13,6 +13,7 @@ import {MediaFrame} from './TechnicalArtwork';
 interface SparePartsPageProps {
   parts: SparePartItem[];
   currency: CurrencyCode;
+  initialSearchPayload?: {query: string; nonce: number} | null;
   onChangeCurrency: (code: CurrencyCode) => void;
   onSelectPart: (part: SparePartItem, visibleParts: SparePartItem[]) => void;
   onAddPart: (part: SparePartItem) => void;
@@ -32,6 +33,7 @@ const PART_CATEGORIES: PartCategory[] = [
 export const SparePartsPage: React.FC<SparePartsPageProps> = ({
   parts,
   currency,
+  initialSearchPayload = null,
   onChangeCurrency,
   onSelectPart,
   onAddPart,
@@ -41,8 +43,13 @@ export const SparePartsPage: React.FC<SparePartsPageProps> = ({
   const [brandFilter, setBrandFilter] = useState<string>('all');
   const [warehouseFilter, setWarehouseFilter] = useState<string>('all');
   const [conditionFilter, setConditionFilter] = useState<string>('all');
-  const [searchQuery, setSearchQuery] = useState('');
+  const [searchQuery, setSearchQuery] = useState(initialSearchPayload?.query ?? '');
   const [sortOption, setSortOption] = useState<PartSortOption>('featured');
+
+  useEffect(() => {
+    if (!initialSearchPayload) return;
+    setSearchQuery(initialSearchPayload.query);
+  }, [initialSearchPayload]);
 
   const categoryCounts = useMemo(() => {
     const counts: Record<string, number> = {all: parts.length};

@@ -184,13 +184,13 @@ export const SparePartManagerModal: React.FC<SparePartManagerModalProps> = ({
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 backdrop-blur-[2px]"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-[2px]"
     >
-      <div className="relative flex max-h-[92vh] w-full max-w-3xl flex-col overflow-hidden rounded-lg border border-[#E4E4E0] bg-white shadow-xl">
-        <div className="flex items-center justify-between gap-4 border-b border-[#E4E4E0] px-6 py-4">
+      <div className="relative flex max-h-[92vh] w-full max-w-3xl flex-col overflow-hidden rounded-lg border border-[#E4E4E0] dark:border-[#322952] bg-white dark:bg-[#151123] text-[#141619] dark:text-slate-100 shadow-2xl">
+        <div className="flex items-center justify-between gap-4 border-b border-[#E4E4E0] dark:border-[#2C2446] bg-white dark:bg-[#0F0C1A] px-6 py-4">
           <div>
-            <p className="font-mono text-xs text-[#5A606A]">Osaka / Yokohama Parts Inventory</p>
-            <h2 id="part-manager-title" className="font-display text-xl font-bold text-[#141619]">
+            <p className="font-mono text-xs text-[#5A606A] dark:text-purple-300/80">Osaka / Yokohama Parts Inventory</p>
+            <h2 id="part-manager-title" className="font-display text-xl font-bold text-[#141619] dark:text-white">
               {editingPart ? `Edit ${editingPart.brand} ${editingPart.name}` : 'Add OEM or JDM Spare Part SKU'}
             </h2>
           </div>
@@ -199,7 +199,7 @@ export const SparePartManagerModal: React.FC<SparePartManagerModalProps> = ({
             type="button"
             onClick={onClose}
             aria-label="Close spare part manager"
-            className="inline-flex h-10 w-10 items-center justify-center rounded-md border border-[#E4E4E0] text-[#5A606A] hover:bg-[#F7F7F5] hover:text-[#141619] cursor-pointer"
+            className="inline-flex h-10 w-10 items-center justify-center rounded-md border border-[#E4E4E0] dark:border-[#2E2748] text-[#5A606A] dark:text-slate-300 hover:bg-[#F7F7F5] dark:hover:bg-[#1D1730] cursor-pointer"
           >
             <X className="h-5 w-5" />
           </button>
@@ -230,41 +230,41 @@ export const SparePartManagerModal: React.FC<SparePartManagerModalProps> = ({
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
-              <label className="block text-xs font-medium text-[#141619] mb-1">Brand / Manufacturer</label>
+              <label className="block text-xs font-medium text-[#141619] dark:text-slate-200 mb-1">Brand / Manufacturer</label>
               <input
                 type="text"
                 value={brand}
                 onChange={(e) => setBrand(e.target.value)}
                 placeholder="Toyota Genuine, Nismo, HKS"
-                className="h-10 w-full rounded-md border border-[#E4E4E0] px-3 text-sm"
+                className="h-10 w-full rounded-md border border-[#E4E4E0] dark:border-[#2E2748] bg-white dark:bg-[#100C1C] px-3 text-sm text-[#141619] dark:text-white"
               />
             </div>
             <div>
-              <label className="block text-xs font-medium text-[#141619] mb-1">Primary OEM Part Number</label>
+              <label className="block text-xs font-medium text-[#141619] dark:text-slate-200 mb-1">Primary OEM Part Number</label>
               <input
                 type="text"
                 value={oemNumber}
                 onChange={(e) => setOemNumber(e.target.value)}
                 placeholder="17201-11080"
-                className="h-10 w-full rounded-md border border-[#E4E4E0] px-3 font-mono text-sm"
+                className="h-10 w-full rounded-md border border-[#E4E4E0] dark:border-[#2E2748] bg-white dark:bg-[#100C1C] px-3 font-mono text-sm text-[#141619] dark:text-white"
               />
             </div>
             <div className="sm:col-span-2">
-              <label className="block text-xs font-medium text-[#141619] mb-1">Part Title</label>
+              <label className="block text-xs font-medium text-[#141619] dark:text-slate-200 mb-1">Part Title</label>
               <input
                 type="text"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder="1GD-FTV VNT Turbocharger Assembly"
-                className="h-10 w-full rounded-md border border-[#E4E4E0] px-3 text-sm"
+                className="h-10 w-full rounded-md border border-[#E4E4E0] dark:border-[#2E2748] bg-white dark:bg-[#100C1C] px-3 text-sm text-[#141619] dark:text-white"
               />
             </div>
             <div>
-              <label className="block text-xs font-medium text-[#141619] mb-1">Category</label>
+              <label className="block text-xs font-medium text-[#141619] dark:text-slate-200 mb-1">Category</label>
               <select
                 value={category}
                 onChange={(e) => setCategory(e.target.value as PartCategory)}
-                className="h-10 w-full rounded-md border border-[#E4E4E0] bg-white px-3 text-sm"
+                className="h-10 w-full rounded-md border border-[#E4E4E0] dark:border-[#2E2748] bg-white dark:bg-[#100C1C] px-3 text-sm text-[#141619] dark:text-white"
               >
                 {PART_CATEGORIES.map((c) => (
                   <option key={c} value={c}>
@@ -274,11 +274,11 @@ export const SparePartManagerModal: React.FC<SparePartManagerModalProps> = ({
               </select>
             </div>
             <div>
-              <label className="block text-xs font-medium text-[#141619] mb-1">Condition</label>
+              <label className="block text-xs font-medium text-[#141619] dark:text-slate-200 mb-1">Condition</label>
               <select
                 value={condition}
                 onChange={(e) => setCondition(e.target.value as SparePartItem['condition'])}
-                className="h-10 w-full rounded-md border border-[#E4E4E0] bg-white px-3 text-sm"
+                className="h-10 w-full rounded-md border border-[#E4E4E0] dark:border-[#2E2748] bg-white dark:bg-[#100C1C] px-3 text-sm text-[#141619] dark:text-white"
               >
                 <option value="OEM New">OEM New</option>
                 <option value="JDM Aftermarket New">JDM Aftermarket New</option>
@@ -286,107 +286,107 @@ export const SparePartManagerModal: React.FC<SparePartManagerModalProps> = ({
               </select>
             </div>
             <div>
-              <label className="block text-xs font-medium text-[#141619] mb-1">Cross-Reference OEM Codes (comma separated)</label>
+              <label className="block text-xs font-medium text-[#141619] dark:text-slate-200 mb-1">Cross-Reference OEM Codes (comma separated)</label>
               <input
                 type="text"
                 value={crossRefsRaw}
                 onChange={(e) => setCrossRefsRaw(e.target.value)}
                 placeholder="17201-11070, 898348-0001"
-                className="h-10 w-full rounded-md border border-[#E4E4E0] px-3 font-mono text-sm"
+                className="h-10 w-full rounded-md border border-[#E4E4E0] dark:border-[#2E2748] bg-white dark:bg-[#100C1C] px-3 font-mono text-sm text-[#141619] dark:text-white"
               />
             </div>
             <div>
-              <label className="block text-xs font-medium text-[#141619] mb-1">Compatible Chassis (comma separated)</label>
+              <label className="block text-xs font-medium text-[#141619] dark:text-slate-200 mb-1">Compatible Chassis (comma separated)</label>
               <input
                 type="text"
                 value={compatibleRaw}
                 onChange={(e) => setCompatibleRaw(e.target.value)}
                 placeholder="GDJ150W Prado, GDH201V HiAce"
-                className="h-10 w-full rounded-md border border-[#E4E4E0] px-3 text-sm"
+                className="h-10 w-full rounded-md border border-[#E4E4E0] dark:border-[#2E2748] bg-white dark:bg-[#100C1C] px-3 text-sm text-[#141619] dark:text-white"
               />
             </div>
           </div>
 
           <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
             <div>
-              <label className="block text-xs font-medium text-[#141619] mb-1">Unit Price (USD)</label>
+              <label className="block text-xs font-medium text-[#141619] dark:text-slate-200 mb-1">Unit Price (USD)</label>
               <input
                 type="number"
                 value={unitPriceUsd}
                 onChange={(e) => setUnitPriceUsd(Number(e.target.value))}
-                className="h-10 w-full rounded-md border border-[#E4E4E0] px-3 font-mono text-sm tabular-nums"
+                className="h-10 w-full rounded-md border border-[#E4E4E0] dark:border-[#2E2748] bg-white dark:bg-[#100C1C] px-3 font-mono text-sm text-[#141619] dark:text-white tabular-nums"
               />
             </div>
             <div>
-              <label className="block text-xs font-medium text-[#141619] mb-1">Stock Qty</label>
+              <label className="block text-xs font-medium text-[#141619] dark:text-slate-200 mb-1">Stock Qty</label>
               <input
                 type="number"
                 value={stockQty}
                 onChange={(e) => setStockQty(Number(e.target.value))}
-                className="h-10 w-full rounded-md border border-[#E4E4E0] px-3 font-mono text-sm tabular-nums"
+                className="h-10 w-full rounded-md border border-[#E4E4E0] dark:border-[#2E2748] bg-white dark:bg-[#100C1C] px-3 font-mono text-sm text-[#141619] dark:text-white tabular-nums"
               />
             </div>
             <div>
-              <label className="block text-xs font-medium text-[#141619] mb-1">Weight (kg)</label>
+              <label className="block text-xs font-medium text-[#141619] dark:text-slate-200 mb-1">Weight (kg)</label>
               <input
                 type="number"
                 step="0.1"
                 value={weightKg}
                 onChange={(e) => setWeightKg(Number(e.target.value))}
-                className="h-10 w-full rounded-md border border-[#E4E4E0] px-3 font-mono text-sm tabular-nums"
+                className="h-10 w-full rounded-md border border-[#E4E4E0] dark:border-[#2E2748] bg-white dark:bg-[#100C1C] px-3 font-mono text-sm text-[#141619] dark:text-white tabular-nums"
               />
             </div>
             <div>
-              <label className="block text-xs font-medium text-[#141619] mb-1">HS Code</label>
+              <label className="block text-xs font-medium text-[#141619] dark:text-slate-200 mb-1">HS Code</label>
               <input
                 type="text"
                 value={hsCode}
                 onChange={(e) => setHsCode(e.target.value)}
-                className="h-10 w-full rounded-md border border-[#E4E4E0] px-3 font-mono text-sm"
+                className="h-10 w-full rounded-md border border-[#E4E4E0] dark:border-[#2E2748] bg-white dark:bg-[#100C1C] px-3 font-mono text-sm text-[#141619] dark:text-white"
               />
             </div>
           </div>
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
-              <label className="block text-xs font-medium text-[#141619] mb-1">Dispatch Warehouse</label>
+              <label className="block text-xs font-medium text-[#141619] dark:text-slate-200 mb-1">Dispatch Warehouse</label>
               <select
                 value={warehouse}
                 onChange={(e) => setWarehouse(e.target.value as SparePartItem['warehouse'])}
-                className="h-10 w-full rounded-md border border-[#E4E4E0] bg-white px-3 text-sm"
+                className="h-10 w-full rounded-md border border-[#E4E4E0] dark:border-[#2E2748] bg-white dark:bg-[#100C1C] px-3 text-sm text-[#141619] dark:text-white"
               >
                 <option value="Osaka Parts Hub">Osaka Parts Hub</option>
                 <option value="Yokohama Export Depot">Yokohama Export Depot</option>
               </select>
             </div>
             <div>
-              <label className="block text-xs font-medium text-[#141619] mb-1">Technical Specs &amp; Fitment</label>
+              <label className="block text-xs font-medium text-[#141619] dark:text-slate-200 mb-1">Technical Specs &amp; Fitment</label>
               <input
                 type="text"
                 value={specs}
                 onChange={(e) => setSpecs(e.target.value)}
                 placeholder="Factory-sealed box with gasket kit & electronic actuator"
-                className="h-10 w-full rounded-md border border-[#E4E4E0] px-3 text-sm"
+                className="h-10 w-full rounded-md border border-[#E4E4E0] dark:border-[#2E2748] bg-white dark:bg-[#100C1C] px-3 text-sm text-[#141619] dark:text-white"
               />
             </div>
           </div>
 
           {/* Part Photo Upload */}
           <div>
-            <span className="block text-xs font-medium text-[#141619] mb-2">
+            <span className="block text-xs font-medium text-[#141619] dark:text-slate-200 mb-2">
               Spare Part Photo (Auto-compressed for cloud storage)
             </span>
 
             {imageSrc ? (
-              <div className="flex items-center gap-4 rounded-md border border-[#E4E4E0] bg-[#F7F7F5] p-3">
+              <div className="flex items-center gap-4 rounded-md border border-[#E4E4E0] dark:border-[#2E2748] bg-[#F7F7F5] dark:bg-[#1B1630] p-3">
                 <img
                   src={imageSrc}
                   alt={imageName || 'Uploaded spare part preview'}
-                  className="h-20 w-28 rounded object-cover border border-[#E4E4E0]"
+                  className="h-20 w-28 rounded object-cover border border-[#E4E4E0] dark:border-[#2E2748]"
                 />
                 <div className="flex-1 min-w-0">
-                  <p className="truncate font-mono text-xs text-[#141619]">{imageName || 'Part Photo'}</p>
-                  <p className="text-[11px] text-[#5A606A]">Optimized WebP ready for export catalog</p>
+                  <p className="truncate font-mono text-xs text-[#141619] dark:text-white">{imageName || 'Part Photo'}</p>
+                  <p className="text-[11px] text-[#5A606A] dark:text-slate-400">Optimized WebP ready for export catalog</p>
                 </div>
                 <button
                   type="button"
@@ -395,7 +395,7 @@ export const SparePartManagerModal: React.FC<SparePartManagerModalProps> = ({
                     setImageName('');
                   }}
                   aria-label="Remove spare part photo"
-                  className="inline-flex h-9 w-9 items-center justify-center rounded border border-[#E4E4E0] bg-white text-[#5A606A] hover:text-[#C83228] cursor-pointer"
+                  className="inline-flex h-9 w-9 items-center justify-center rounded border border-[#E4E4E0] dark:border-[#2E2748] bg-white dark:bg-[#100C1C] text-[#5A606A] dark:text-slate-300 hover:text-[#C83228] cursor-pointer"
                 >
                   <Trash2 className="h-4 w-4" />
                 </button>
@@ -413,11 +413,13 @@ export const SparePartManagerModal: React.FC<SparePartManagerModalProps> = ({
                   void handleFile(e.dataTransfer.files);
                 }}
                 className={`flex flex-col items-center justify-center rounded-lg border-2 border-dashed p-5 text-center transition-colors ${
-                  isDragging ? 'border-[#C83228] bg-[#C83228]/5' : 'border-[#E4E4E0] bg-[#F7F7F5]'
+                  isDragging
+                    ? 'border-[#C83228] bg-[#C83228]/5'
+                    : 'border-[#E4E4E0] dark:border-[#2E2748] bg-[#F7F7F5] dark:bg-[#1B1630]'
                 }`}
               >
-                <Upload className="h-5 w-5 text-[#5A606A] mb-1.5" aria-hidden="true" />
-                <p className="text-xs font-medium text-[#141619]">
+                <Upload className="h-5 w-5 text-[#5A606A] dark:text-slate-400 mb-1.5" aria-hidden="true" />
+                <p className="text-xs font-medium text-[#141619] dark:text-slate-200">
                   Drop spare part photo here or select a file (optional technical blueprint fallback)
                 </p>
                 <input
@@ -430,7 +432,7 @@ export const SparePartManagerModal: React.FC<SparePartManagerModalProps> = ({
                 <button
                   type="button"
                   onClick={() => fileInputRef.current?.click()}
-                  className="mt-2.5 inline-flex h-8 items-center gap-1.5 rounded-md border border-[#E4E4E0] bg-white px-3 text-xs font-medium text-[#141619] hover:bg-zinc-50 cursor-pointer"
+                  className="mt-2.5 inline-flex h-8 items-center gap-1.5 rounded-md border border-[#E4E4E0] dark:border-[#2E2748] bg-white dark:bg-[#100C1C] px-3 text-xs font-medium text-[#141619] dark:text-white hover:bg-zinc-50 dark:hover:bg-[#241D3D] cursor-pointer"
                 >
                   <ImagePlus className="h-3.5 w-3.5" aria-hidden="true" />
                   Select Photo
@@ -439,11 +441,11 @@ export const SparePartManagerModal: React.FC<SparePartManagerModalProps> = ({
             )}
           </div>
 
-          <div className="flex items-center justify-end gap-3 border-t border-[#E4E4E0] pt-4">
+          <div className="flex items-center justify-end gap-3 border-t border-[#E4E4E0] dark:border-[#2E2748] pt-4">
             <button
               type="button"
               onClick={onClose}
-              className="h-10 rounded-md border border-[#E4E4E0] bg-white px-5 text-sm font-medium text-[#141619] hover:bg-[#F7F7F5] cursor-pointer"
+              className="h-10 rounded-md border border-[#E4E4E0] dark:border-[#2E2748] bg-white dark:bg-[#1A152C] px-5 text-sm font-medium text-[#141619] dark:text-white hover:bg-[#F7F7F5] dark:hover:bg-[#241D3D] cursor-pointer"
             >
               Cancel
             </button>

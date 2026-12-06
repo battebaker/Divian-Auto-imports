@@ -466,6 +466,188 @@ export async function issueOfficialReceiptInFirestore(params: {
   return receiptPayload;
 }
 
+export async function adminCreateDirectInvoiceOrReceipt(params: {
+  consigneeName: string;
+  consigneeEmail: string;
+  consigneePhone: string;
+  consigneeAddress: string;
+  portId: string;
+  portName: string;
+  shippingMethod: string;
+  itemTitle: string;
+  itemKind: 'vehicle' | 'part';
+  qty: number;
+  totalUsd: number;
+  currency: CurrencyCode;
+  issueAsReceipt: boolean;
+  paymentMethod?: string;
+  paymentRef?: string;
+}): Promise<{
+  order: PersistedExportOrder;
+  shipment: ShipmentRecord;
+  invoiceDoc: VerifiableDocumentRecord;
+  receiptDoc?: VerifiableDocumentRecord;
+}> {
+  const user = auth.currentUser;
+  if (!user) throw new Error('Admin sign-in is required to create sales documents.');
+
+  const stamp = Date.now().toString(36).toUpperCase().slice(-5);
+  const rand = Math.random().toString(36).substring(2, 5).toUpperCase();
+  const orderId = sanitizeId(`DAI-${new Date().getFullYear()}-${stamp}${rand}`);
+  const invoiceDocNumber = sanitizeId(`INV-${orderId}`);
+  const receiptDocNumber = sanitizeId(`RCT-${orderId}`);
+  const issuedAt = new Date().toLocaleDateString('en-US', {
+    year: 'numeric',
+    month: 'short',
+    day: 'numeric',
+  });
+  const cleanQty = Math.max(1, Math.round(params.qty || 1));
+  const cleanTotalUsd = Math.max(1, Math.round(params.totalUsd));
+  const cleanTitle = params.itemTitle.trim().slice(0, 140) || 'Divian Export Sale';
+  const cleanPaymentRef = (params.paymentRef || '').trim().toUpperCase().slice(0, 64);
+  const cleanPaymentMethod = (params.paymentMethod || 'Telegraphic Transfer (T/T)').trim().slice(0, 64);
+
+  const orderPayload: PersistedExportOrder & {createdAt: unknown; updatedAt: unknown} = {
+    orderNumber: orderId,
+    ownerId: user.uid,
+    consigneeName: params.consigneeName.trim().slice(0, 120) || 'Export Buyer',
+    consigneeEmail: params.consigneeEmail.trim().slice(0, 180) || 'buyer@divianauto.jp',
+    consigneePhone: params.consigneePhone.trim().slice(0, 40),
+    consigneeAddress: params.consigneeAddress.trim().slice(0, 240),
+    portId: params.portId.slice(0, 40),
+    portName: params.portName.slice(0, 80),
+    shippingMethod: params.shippingMethod.slice(0, 80),
+    totalUsd: cleanTotalUsd,
+    items: [
+      {
+        id: `manual-${orderId}`,
+        kind: params.itemKind,
+        title: cleanTitle,
+        qty: cleanQty,
+        usd: cleanTotalUsd,
+      },
+    ],
+    status: params.issueAsReceipt ? 'Cleared' : 'Confirmed',
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  };
+
+  const etaDate = new Date(Date.now() + 28 * 86400000).toLocaleDateString('en-US', {
+    year: 'numeric',
+    month: 'short',
+    day: 'numeric',
+  });
+
+  const shipmentPayload = {
+    trackingCode: orderId,
+    ownerId: user.uid,
+    summaryLabel: cleanTitle.slice(0, 160),
+    portOfLoading: 'Yokohama Daikoku Pier, Japan',
+    destinationPort: params.portName.slice(0, 80),
+    shippingMethod: params.shippingMethod.slice(0, 80),
+    vesselName: params.issueAsReceipt ? 'Vessel Allocation Scheduled' : 'Pending Ro-Ro Allocation',
+    billOfLading: `BL-${orderId}`,
+    status: (params.issueAsReceipt ? 'JEVIC & Deregistration' : 'Order Confirmed') as ShipmentStatus,
+    milestoneStep: params.issueAsReceipt ? 2 : 1,
+    etaDate,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  };
+
+  const invoiceHash = await computeDocumentVerificationHash({
+    docNumber: invoiceDocNumber,
+    orderNumber: orderId,
+    docType: 'Proforma Invoice',
+    totalUsd: cleanTotalUsd,
+    portName: params.portName,
+    issuedAt,
+  });
+
+  const invoiceDocPayload: VerifiableDocumentRecord & {createdAt: unknown; updatedAt: unknown} = {
+    docNumber: invoiceDocNumber,
+    docType: 'Proforma Invoice',
+    orderNumber: orderId,
+    ownerId: user.uid,
+    consigneeInitials: maskConsigneeName(orderPayload.consigneeName).slice(0, 32),
+    portName: orderPayload.portName,
+    shippingMethod: orderPayload.shippingMethod,
+    itemCount: cleanQty,
+    itemSummary: cleanTitle.slice(0, 160),
+    totalUsd: cleanTotalUsd,
+    currency: params.currency,
+    verificationHash: invoiceHash,
+    status: params.issueAsReceipt ? 'Paid & Settled' : 'Issued',
+    ...(params.issueAsReceipt
+      ? {paymentMethod: cleanPaymentMethod, paymentRef: cleanPaymentRef}
+      : {}),
+    issuedAt,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  };
+
+  let receiptDocPayload:
+    | (VerifiableDocumentRecord & {createdAt: unknown; updatedAt: unknown})
+    | undefined;
+
+  if (params.issueAsReceipt) {
+    const receiptHash = await computeDocumentVerificationHash({
+      docNumber: receiptDocNumber,
+      orderNumber: orderId,
+      docType: 'Official Payment Receipt',
+      totalUsd: cleanTotalUsd,
+      portName: params.portName,
+      issuedAt,
+      paymentRef: cleanPaymentRef,
+    });
+
+    receiptDocPayload = {
+      docNumber: receiptDocNumber,
+      docType: 'Official Payment Receipt',
+      orderNumber: orderId,
+      ownerId: user.uid,
+      consigneeInitials: maskConsigneeName(orderPayload.consigneeName).slice(0, 32),
+      portName: orderPayload.portName,
+      shippingMethod: orderPayload.shippingMethod,
+      itemCount: cleanQty,
+      itemSummary: cleanTitle.slice(0, 160),
+      totalUsd: cleanTotalUsd,
+      currency: params.currency,
+      verificationHash: receiptHash,
+      status: 'Paid & Settled',
+      paymentMethod: cleanPaymentMethod,
+      paymentRef: cleanPaymentRef,
+      issuedAt,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    };
+  }
+
+  try {
+    const batch = writeBatch(db);
+    batch.set(doc(db, 'exportOrders', orderId), orderPayload);
+    batch.set(doc(db, 'shipments', orderId), shipmentPayload);
+    batch.set(doc(db, 'verifiableDocuments', invoiceDocNumber), invoiceDocPayload);
+    if (receiptDocPayload) {
+      batch.set(doc(db, 'verifiableDocuments', receiptDocNumber), receiptDocPayload);
+    }
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `exportOrders/${orderId}`);
+  }
+
+  return {
+    order: orderPayload,
+    shipment: {
+      ...shipmentPayload,
+      updatedLabel: params.issueAsReceipt
+        ? 'Settled sale registered via Admin Console'
+        : 'Proforma invoice registered via Admin Console',
+    },
+    invoiceDoc: invoiceDocPayload,
+    receiptDoc: receiptDocPayload,
+  };
+}
+
 export async function lookupShipmentByCode(rawCode: string): Promise<ShipmentRecord | null> {
   const cleaned = sanitizeId(rawCode.trim().toUpperCase());
   if (!cleaned || cleaned.length < 2) return null;
@@ -495,28 +677,42 @@ export async function lookupVerifiableDocument(
   const cleaned = sanitizeId(rawDocNumber.trim().toUpperCase());
   if (!cleaned || cleaned.length < 4) return null;
 
-  const sampleMatch = SAMPLE_VERIFIABLE_DOCUMENTS.find(
-    (d) => d.docNumber.toUpperCase() === cleaned
-  );
+  const candidates =
+    cleaned.startsWith('INV-') || cleaned.startsWith('RCT-')
+      ? [cleaned]
+      : [cleaned, `RCT-${cleaned}`, `INV-${cleaned}`];
 
   let record: VerifiableDocumentRecord | null = null;
   let source: 'firestore' | 'sample' = 'sample';
 
-  try {
-    const snap = await getDoc(doc(db, 'verifiableDocuments', cleaned));
-    if (snap.exists()) {
-      record = snap.data() as VerifiableDocumentRecord;
-      source = 'firestore';
-    }
-  } catch (error) {
-    if (!sampleMatch) {
-      handleFirestoreError(error, OperationType.GET, `verifiableDocuments/${cleaned}`);
+  for (const candidate of candidates) {
+    try {
+      const snap = await getDoc(doc(db, 'verifiableDocuments', candidate));
+      if (snap.exists()) {
+        record = snap.data() as VerifiableDocumentRecord;
+        source = 'firestore';
+        break;
+      }
+    } catch (error) {
+      const hasSampleFallback = SAMPLE_VERIFIABLE_DOCUMENTS.some((d) =>
+        candidates.includes(d.docNumber.toUpperCase())
+      );
+      if (!hasSampleFallback && candidate === candidates[candidates.length - 1]) {
+        handleFirestoreError(error, OperationType.GET, `verifiableDocuments/${candidate}`);
+      }
     }
   }
 
-  if (!record && sampleMatch) {
-    record = sampleMatch;
-    source = 'sample';
+  if (!record) {
+    const sampleMatch = candidates
+      .map((cand) =>
+        SAMPLE_VERIFIABLE_DOCUMENTS.find((d) => d.docNumber.toUpperCase() === cand)
+      )
+      .find(Boolean);
+    if (sampleMatch) {
+      record = sampleMatch;
+      source = 'sample';
+    }
   }
 
   if (!record) return null;

@@ -1,4 +1,4 @@
-import React, {useMemo, useState} from 'react';
+import React, {useEffect, useMemo, useState} from 'react';
 import {ArrowRight, RotateCcw, Search} from 'lucide-react';
 import {formatMoney} from '../data/inventory';
 import {
@@ -9,12 +9,14 @@ import {
 } from '../types/catalog';
 import {calculateVehicleCbm} from '../utils/shippingCalculator';
 import {CurrencySelector} from './CurrencySelector';
+import {HomeCarSearchPayload} from './HomePage';
 import {MediaFrame} from './TechnicalArtwork';
 
 interface CarsPageProps {
   vehicles: VehicleItem[];
   currency: CurrencyCode;
   initialCategory?: VehicleCategory | 'all';
+  initialFilterPayload?: (HomeCarSearchPayload & {nonce: number}) | null;
   onChangeCurrency: (code: CurrencyCode) => void;
   onSelectVehicle: (vehicle: VehicleItem, visibleVehicles: VehicleItem[]) => void;
   onHoldVehicle: (vehicle: VehicleItem) => void;
@@ -37,18 +39,31 @@ export const CarsPage: React.FC<CarsPageProps> = ({
   vehicles,
   currency,
   initialCategory = 'all',
+  initialFilterPayload = null,
   onChangeCurrency,
   onSelectVehicle,
   onHoldVehicle,
   onNavigatePage,
 }) => {
-  const [vehicleCategory, setVehicleCategory] = useState<VehicleCategory | 'all'>(initialCategory);
-  const [makeFilter, setMakeFilter] = useState<string>('all');
+  const [vehicleCategory, setVehicleCategory] = useState<VehicleCategory | 'all'>(
+    initialFilterPayload?.category ?? initialCategory
+  );
+  const [makeFilter, setMakeFilter] = useState<string>(initialFilterPayload?.make ?? 'all');
   const [locationFilter, setLocationFilter] = useState<string>('all');
   const [steeringFilter, setSteeringFilter] = useState<SteeringFilter>('all');
-  const [priceBand, setPriceBand] = useState<PriceBand>('all');
-  const [searchQuery, setSearchQuery] = useState('');
+  const [priceBand, setPriceBand] = useState<PriceBand>(
+    initialFilterPayload?.priceBand ?? 'all'
+  );
+  const [searchQuery, setSearchQuery] = useState(initialFilterPayload?.searchQuery ?? '');
   const [sortOption, setSortOption] = useState<VehicleSortOption>('featured');
+
+  useEffect(() => {
+    if (!initialFilterPayload) return;
+    setVehicleCategory(initialFilterPayload.category);
+    setMakeFilter(initialFilterPayload.make);
+    setPriceBand(initialFilterPayload.priceBand);
+    setSearchQuery(initialFilterPayload.searchQuery);
+  }, [initialFilterPayload]);
 
   const categoryCounts = useMemo(() => {
     const counts: Record<string, number> = {all: vehicles.length};

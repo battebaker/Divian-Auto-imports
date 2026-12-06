@@ -3,10 +3,10 @@ import {
   Check,
   ChevronLeft,
   ChevronRight,
+  Mail,
   MessageCircle,
   Minus,
   Plus,
-  Printer,
   ShieldCheck,
   Ship,
   SlidersHorizontal,
@@ -22,10 +22,10 @@ import {
   VehicleItem,
 } from '../types/catalog';
 import {
+  buildGmailInquiryUrl,
   buildPartWhatsAppMessage,
   buildVehicleWhatsAppMessage,
   buildWhatsAppInquiryUrl,
-  printProformaInvoice,
 } from '../utils/proformaExport';
 import {calculateExportShipping, OriginYard} from '../utils/shippingCalculator';
 import {MediaFrame} from './TechnicalArtwork';
@@ -650,48 +650,23 @@ export const ItemDetailModal: React.FC<ItemDetailModalProps> = ({
                     )}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex h-10 items-center justify-center gap-1.5 rounded-md border border-[#141619] bg-white px-3 text-xs font-semibold text-[#141619] hover:bg-[#141619] hover:text-white transition-colors whitespace-nowrap"
+                    className="inline-flex h-10 items-center justify-center gap-1.5 rounded-md border border-[#141619] bg-white px-2.5 text-xs font-semibold text-[#141619] hover:bg-emerald-700 hover:border-emerald-700 hover:text-white transition-colors whitespace-nowrap"
                   >
                     <MessageCircle className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>WhatsApp Desk</span>
+                    <span>WhatsApp</span>
                   </a>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      void printProformaInvoice({
-                        invoiceNumber: `CIF-${item.chassisCode}`,
-                        issuedDate: new Date().toLocaleDateString('en-US', {
-                          year: 'numeric',
-                          month: 'short',
-                          day: 'numeric',
-                        }),
-                        consigneeName: 'Prospective Buyer / Consignee TBD',
-                        portLabel: `${port.city}, ${port.country}`,
-                        shippingMethod: `${shippingMethod.toUpperCase()} (${shippingQuote.cbm.toFixed(2)} m³)`,
-                        currency,
-                        rows: [
-                          {
-                            description: `${item.year} ${item.make} ${item.model} (${item.trim})`,
-                            code: `Chassis ${item.chassisCode} · Lot #${item.inspection.lotNumber} · Grade ${item.inspection.overallGrade}`,
-                            qty: 1,
-                            unitUsd: item.fobUsd,
-                            totalUsd: item.fobUsd,
-                          },
-                        ],
-                        freightUsd: shippingQuote.oceanFreightUsd + shippingQuote.weightSurchargeUsd + shippingQuote.originDrayageUsd,
-                        feesUsd:
-                          shippingQuote.portHandlingUsd +
-                          shippingQuote.inspectionFeeUsd +
-                          shippingQuote.marineInsuranceUsd,
-                        totalUsd: shippingQuote.totalLandedCifUsd,
-                        notes: `Estimated landed CIF quote from ${originYard} to ${port.city}.`,
-                      })
-                    }
-                    className="inline-flex h-10 items-center justify-center gap-1.5 rounded-md border border-[#E4E4E0] bg-white px-3 text-xs font-semibold text-[#141619] hover:border-[#141619] transition-colors whitespace-nowrap cursor-pointer"
+                  <a
+                    href={buildGmailInquiryUrl(
+                      `Vehicle Inquiry: ${item.year} ${item.make} ${item.model} (${item.chassisCode})`,
+                      buildVehicleWhatsAppMessage(item, port, shippingQuote, shippingMethod, currency)
+                    )}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex h-10 items-center justify-center gap-1.5 rounded-md border border-[#E4E4E0] bg-white px-2.5 text-xs font-semibold text-[#141619] hover:border-[#C83228] hover:text-[#C83228] transition-colors whitespace-nowrap"
                   >
-                    <Printer className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>Print CIF PDF</span>
-                  </button>
+                    <Mail className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Gmail Desk</span>
+                  </a>
                 </div>
 
                 <div className="space-y-1.5 border-t border-[#E4E4E0] pt-3 text-xs text-[#5A606A]">
@@ -896,44 +871,23 @@ export const ItemDetailModal: React.FC<ItemDetailModalProps> = ({
                   )}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex h-10 items-center justify-center gap-1.5 rounded-md border border-[#141619] bg-white px-3 text-xs font-semibold text-[#141619] hover:bg-[#141619] hover:text-white transition-colors whitespace-nowrap"
+                  className="inline-flex h-10 items-center justify-center gap-1.5 rounded-md border border-[#141619] bg-white px-2.5 text-xs font-semibold text-[#141619] hover:bg-emerald-700 hover:border-emerald-700 hover:text-white transition-colors whitespace-nowrap"
                 >
                   <MessageCircle className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>WhatsApp Parts</span>
+                  <span>WhatsApp</span>
                 </a>
-                <button
-                  type="button"
-                  onClick={() =>
-                    void printProformaInvoice({
-                      invoiceNumber: `PRT-${part.oemNumber}`,
-                      issuedDate: new Date().toLocaleDateString('en-US', {
-                        year: 'numeric',
-                        month: 'short',
-                        day: 'numeric',
-                      }),
-                      consigneeName: 'Prospective Buyer / Workshop',
-                      portLabel: `${port.city}, ${port.country}`,
-                      shippingMethod: `DHL Air Express (${(part.weightKg * partQty).toFixed(1)} kg)`,
-                      currency,
-                      rows: [
-                        {
-                          description: `${part.brand} ${part.name}`,
-                          code: `OEM ${part.oemNumber} · HS ${part.hsCode}`,
-                          qty: partQty,
-                          unitUsd: part.unitPriceUsd,
-                          totalUsd: part.unitPriceUsd * partQty,
-                        },
-                      ],
-                      freightUsd: airFreightUsd,
-                      totalUsd: part.unitPriceUsd * partQty + airFreightUsd,
-                      notes: `Dispatched from ${part.warehouse}.`,
-                    })
-                  }
-                  className="inline-flex h-10 items-center justify-center gap-1.5 rounded-md border border-[#E4E4E0] bg-white px-3 text-xs font-semibold text-[#141619] hover:border-[#141619] transition-colors whitespace-nowrap cursor-pointer"
+                <a
+                  href={buildGmailInquiryUrl(
+                    `OEM Parts Inquiry: ${part.brand} ${part.name} (${part.oemNumber})`,
+                    buildPartWhatsAppMessage(part, partQty, port, currency)
+                  )}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex h-10 items-center justify-center gap-1.5 rounded-md border border-[#E4E4E0] bg-white px-2.5 text-xs font-semibold text-[#141619] hover:border-[#C83228] hover:text-[#C83228] transition-colors whitespace-nowrap"
                 >
-                  <Printer className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>Print Quote PDF</span>
-                </button>
+                  <Mail className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Gmail Parts</span>
+                </a>
               </div>
             </div>
           </div>

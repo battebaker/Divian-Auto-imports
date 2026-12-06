@@ -1,6 +1,6 @@
 import React from 'react';
 import {User} from 'firebase/auth';
-import {ArrowRight, ShieldCheck} from 'lucide-react';
+import {ArrowRight} from 'lucide-react';
 import {AppPage, CurrencyCode} from '../types/catalog';
 import {CurrencySelector} from './CurrencySelector';
 import {SourcingWorkbench} from './SourcingWorkbench';
@@ -10,7 +10,6 @@ interface RequestPageProps {
   selectedPortId: string;
   user: User | null;
   onRequestSignIn: () => Promise<void>;
-  onOpenAccountDesk: () => void;
   onChangeCurrency: (code: CurrencyCode) => void;
   onChangePortId: (portId: string) => void;
   onNavigatePage: (page: AppPage) => void;
@@ -21,7 +20,6 @@ export const RequestPage: React.FC<RequestPageProps> = ({
   selectedPortId,
   user,
   onRequestSignIn,
-  onOpenAccountDesk,
   onChangeCurrency,
   onChangePortId,
   onNavigatePage,
@@ -42,15 +40,6 @@ export const RequestPage: React.FC<RequestPageProps> = ({
 
           <div className="flex flex-wrap items-center gap-2.5">
             <CurrencySelector currency={currency} onChangeCurrency={onChangeCurrency} />
-
-            <button
-              type="button"
-              onClick={onOpenAccountDesk}
-              className="inline-flex h-10 items-center gap-1.5 rounded-md border border-[#E4E4E0] bg-white px-3 text-xs font-medium text-[#141619] hover:border-[#141619] transition-colors whitespace-nowrap cursor-pointer"
-            >
-              <ShieldCheck className="h-3.5 w-3.5 text-[#C83228]" aria-hidden="true" />
-              <span>{user ? 'Portal' : 'Sign In'}</span>
-            </button>
 
             <button
               type="button"

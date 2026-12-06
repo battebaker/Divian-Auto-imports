@@ -2,10 +2,8 @@ import React, {useState} from 'react';
 import {User} from 'firebase/auth';
 import {
   CheckCircle2,
-  Download,
   Minus,
   Plus,
-  Printer,
   ShieldCheck,
   Trash2,
   X,
@@ -18,11 +16,6 @@ import {
   ShipmentRecord,
 } from '../types/catalog';
 import {saveOrderAndShipmentToFirestore} from '../utils/firestoreService';
-import {
-  downloadProformaInvoice,
-  PrintableDocumentParams,
-  printProformaInvoice,
-} from '../utils/proformaExport';
 import {computeDocumentVerificationHash} from '../utils/verificationHash';
 
 interface ExportBagDrawerProps {
@@ -47,7 +40,6 @@ interface ExtendedConfirmation extends OrderConfirmation {
   invoiceNumber: string;
   verificationHash: string;
   persisted: boolean;
-  printableParams: PrintableDocumentParams;
 }
 
 export const ExportBagDrawer: React.FC<ExportBagDrawerProps> = ({
@@ -190,28 +182,6 @@ export const ExportBagDrawer: React.FC<ExportBagDrawerProps> = ({
         onOrderPersisted?.(shipment);
       }
 
-      const printableParams: PrintableDocumentParams = {
-        invoiceNumber,
-        orderNumber: orderNum,
-        docType: 'Proforma Invoice',
-        status: 'Issued',
-        issuedDate: issuedAt,
-        consigneeName: consigneeName.trim(),
-        consigneeEmail: consigneeEmail.trim(),
-        consigneePhone: consigneePhone.trim(),
-        consigneeAddress: consigneeAddress.trim(),
-        portLabel,
-        shippingMethod: methodLabel,
-        currency,
-        rows,
-        freightUsd,
-        totalUsd: totalDueUsd,
-        verificationHash,
-        notes: persisted
-          ? 'Registered on Divian Auto Imports Verifiable Export Ledger.'
-          : 'Local preview Proforma — sign in with Google before checkout to register on the public verification ledger.',
-      };
-
       setConfirmation({
         orderNumber: orderNum,
         invoiceNumber,
@@ -223,7 +193,6 @@ export const ExportBagDrawer: React.FC<ExportBagDrawerProps> = ({
         shippingMethod: methodLabel,
         totalUsd: totalDueUsd,
         issuedAt,
-        printableParams,
       });
       onClearBag();
     } catch (err) {
@@ -310,23 +279,14 @@ export const ExportBagDrawer: React.FC<ExportBagDrawerProps> = ({
                 </div>
               </dl>
 
-              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                <button
-                  type="button"
-                  onClick={() => void printProformaInvoice(confirmation.printableParams)}
-                  className="inline-flex h-10 items-center justify-center gap-1.5 rounded-md bg-[#C83228] px-3 text-xs font-semibold text-white hover:bg-[#AE2920] transition-colors cursor-pointer"
-                >
-                  <Printer className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>Print Verifiable PDF</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => void downloadProformaInvoice(confirmation.printableParams)}
-                  className="inline-flex h-10 items-center justify-center gap-1.5 rounded-md border border-[#141619] bg-white px-3 text-xs font-semibold text-[#141619] hover:bg-[#141619] hover:text-white transition-colors cursor-pointer"
-                >
-                  <Download className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>Download Verified Copy</span>
-                </button>
+              <div className="rounded-md border border-[#E4E4E0] bg-white p-3.5 text-xs leading-relaxed text-[#5A606A]">
+                Official printable QR-sealed Proforma Invoices and bank-settled Payment Receipts are
+                printed and dispatched exclusively by our Divian Export Desk administrator. Keep your
+                document reference{' '}
+                <span className="font-mono font-semibold text-[#141619]">
+                  {confirmation.invoiceNumber}
+                </span>{' '}
+                to verify authenticity anytime.
               </div>
 
               {confirmation.persisted && (

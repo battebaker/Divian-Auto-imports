@@ -17,10 +17,23 @@ import {
 } from './verificationHash';
 
 export const EXPORT_DESK_WHATSAPP_NUMBER = '81455001920';
+export const EXPORT_DESK_EMAIL = 'battebaker1@gmail.com';
 
-export function buildWhatsAppInquiryUrl(message: string): string {
-  const liveWhatsapp = getCachedPublicCompanySettings()?.whatsappNumber || EXPORT_DESK_WHATSAPP_NUMBER;
+export function buildWhatsAppInquiryUrl(message: string, overrideNumber?: string): string {
+  const raw = (overrideNumber || getCachedPublicCompanySettings()?.whatsappNumber || EXPORT_DESK_WHATSAPP_NUMBER).replace(/[^\d]/g, '');
+  const liveWhatsapp = raw || EXPORT_DESK_WHATSAPP_NUMBER;
   return `https://wa.me/${liveWhatsapp}?text=${encodeURIComponent(message)}`;
+}
+
+export function buildGmailInquiryUrl(
+  subject: string,
+  body: string,
+  overrideEmail?: string
+): string {
+  const liveEmail =
+    (overrideEmail || getCachedPublicCompanySettings()?.contactEmail || EXPORT_DESK_EMAIL).trim() ||
+    EXPORT_DESK_EMAIL;
+  return `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(liveEmail)}&su=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
 }
 
 export function buildVehicleWhatsAppMessage(
@@ -132,6 +145,7 @@ function buildProformaDocumentHtml(params: RenderedDocPayload): string {
   const yardAddress =
     settings?.yardAddress || 'Daikoku Pier Export Yard, Tsurumi-ku, Yokohama 230-0054, Japan';
   const whatsappDisplay = settings?.whatsappNumber || EXPORT_DESK_WHATSAPP_NUMBER;
+  const emailDisplay = settings?.contactEmail || EXPORT_DESK_EMAIL;
   const jumveaNumber = settings?.jumveaNumber || 'YK-40918';
   const bankName = settings?.bankName || 'MUFG Bank, Yokohama Branch';
   const swiftCode = settings?.swiftCode || 'BOTKJPJT';
@@ -190,7 +204,7 @@ function buildProformaDocumentHtml(params: RenderedDocPayload): string {
     <div>
       <div class="brand">DIVIAN <span class="accent">AUTO IMPORTS</span></div>
       <div class="muted">${escapeHtml(yardAddress)}</div>
-      <div class="muted">Tel / WhatsApp: +${escapeHtml(whatsappDisplay)} · JUMVEA Licensed Exporter #${escapeHtml(jumveaNumber)}</div>
+      <div class="muted">WhatsApp: +${escapeHtml(whatsappDisplay)} · Email: ${escapeHtml(emailDisplay)} · JUMVEA #${escapeHtml(jumveaNumber)}</div>
     </div>
     <div class="meta">
       <div><strong>${escapeHtml(params.docType.toUpperCase())}</strong></div>
